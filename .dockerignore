@@ -1,0 +1,6 @@
+# Só o que o build precisa: .mvn, mvnw, pom.xml e src.
+*
+!.mvn/
+!mvnw
+!pom.xml
+!src/

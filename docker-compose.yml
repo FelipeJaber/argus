@@ -1,23 +1,54 @@
-# PostgreSQL para rodar a API com o perfil prod (--spring.profiles.active=prod).
-#   docker compose up -d
-# Credenciais apenas para desenvolvimento local.
+# Argus completo: aplicação (API + telas) e PostgreSQL.
+#
+#   docker compose up --build      →  http://localhost:8080
+#
+# Os valores padrão abaixo servem para rodar na sua máquina, com os dados de demonstração.
+# Para mudar algum, crie um arquivo .env ao lado deste (veja .env.example).
+name: argus
+
 services:
-  postgres:
-    image: postgres:17-alpine
-    container_name: argus-postgres
+  db:
+    image: postgres:18-alpine
     environment:
       POSTGRES_DB: argus
-      POSTGRES_USER: argus
-      POSTGRES_PASSWORD: argus
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${DB_USERNAME:-argus}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-argus}
     volumes:
-      - argus-pgdata:/var/lib/postgresql/data
+      - argus-db:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U argus -d argus"]
+      # Por TCP: durante a inicialização o servidor temporário do Postgres só aceita conexões pelo socket local.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ACTIVE_PROFILE: prod
+      DB_URL: jdbc:postgresql://db:5432/argus
+      DB_USERNAME: ${DB_USERNAME:-argus}
+      DB_PASSWORD: ${DB_PASSWORD:-argus}
+      JWT_SECRET: ${JWT_SECRET:-argus-docker-local-secret-troque-fora-da-sua-maquina}
+      # Cookie do refresh token sem a flag Secure, porque aqui o acesso é por http://localhost.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Usuários, modelos e agentes de demonstração (criados só com o banco vazio).
+      SEED_ENABLED: ${SEED_ENABLED:-true}
+      SEED_PASSWORD: ${SEED_PASSWORD:-Argus@2026}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    healthcheck:
+      # A imagem não tem curl: faz um GET / com o bash e espera HTTP 200.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET / HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
 
 volumes:
-  argus-pgdata:
+  argus-db:

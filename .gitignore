@@ -1,35 +1,44 @@
-# Build
+HELP.md
 target/
-build/
-out/
-!.mvn/wrapper/maven-wrapper.jar
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+logs/
 
-# IDEs
-.idea/
-*.iml
-*.ipr
-*.iws
-.vscode/
-.settings/
-.project
+### STS ###
+.apt_generated
 .classpath
 .factorypath
-.sts4-cache/
+.project
+.settings
+.springBeans
+.sts4-cache
 
-# Ambiente e segredos
-.env
-.env.*
-!.env.example
-*.pem
-*.key
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
 
-# Sistema operacional / logs
-.DS_Store
-Thumbs.db
-*.log
-HELP.md
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
 
-# Ferramentas locais
+### VS Code ###
+.vscode/
+
+### Claude Code ###
 .claude/
-node_modules/
-dist/
+
+### Docker ###
+.env
+
+### Cópias das telas (as originais ficam em docs/telas) ###
+docs/telas-alta-resolucao/
+docs/*.zip

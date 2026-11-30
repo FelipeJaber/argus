@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    name: Testes (${{ matrix.banco }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        banco: [H2, PostgreSQL]
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: argus_test
+          POSTGRES_USER: argus
+          POSTGRES_PASSWORD: argus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U argus -d argus_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Apontar os testes para o PostgreSQL
+        if: matrix.banco == 'PostgreSQL'
+        run: |
+          {
+            echo "SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/argus_test"
+            echo "SPRING_DATASOURCE_USERNAME=argus"
+            echo "SPRING_DATASOURCE_PASSWORD=argus"
+          } >> "$GITHUB_ENV"
+      - name: Testes
+        run: ./mvnw -B -ntp verify
+
+  docker:
+    name: Docker do zero (compose + PostgreSQL)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Docker virgem (sem imagens, volumes nem cache de build)
+        run: |
+          docker system prune --all --volumes --force
+          docker builder prune --all --force
+          docker version
+          echo "Imagens:" && docker image ls
+          echo "Volumes:" && docker volume ls
+      - name: Build e subida (aplicação + PostgreSQL)
+        run: docker compose up --build --detach --wait --wait-timeout 420
+      - name: Teste de fumaça
+        run: scripts/smoke-test.sh
+      - name: Reiniciar mantendo o volume do banco
+        run: |
+          docker compose down
+          docker compose up --detach --wait --wait-timeout 180
+          EXPECT_PERSISTED=1 scripts/smoke-test.sh
+      - name: Logs dos contêineres
+        if: always()
+        run: docker compose logs --no-color
+      - name: Derrubar tudo
+        if: always()
+        run: docker compose down --volumes --rmi local
