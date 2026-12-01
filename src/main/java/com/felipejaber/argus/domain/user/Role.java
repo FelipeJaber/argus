@@ -8,5 +8,7 @@ public enum Role {
     /** Cadastra agentes, escolhe o modelo de IA e envia os arquivos .md para revisão. */
     USER,
     /** Revisa os agentes e os arquivos .md. */
-    REVIEWER
+    REVIEWER,
+    /** Gerencia os cadastros: disponibiliza o acesso de novas pessoas e encerra ou reativa os existentes. */
+    ADMIN
 }

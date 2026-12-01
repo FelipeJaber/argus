@@ -12,10 +12,11 @@ public record UserResponse(
         String email,
         Role role,
         boolean active,
-        Instant lastLoginAt
+        Instant lastLoginAt,
+        Instant createdAt
 ) {
     public static UserResponse from(User user) {
         return new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getRole(), user.isActive(),
-                user.getLastLoginAt());
+                user.getLastLoginAt(), user.getCreatedAt());
     }
 }

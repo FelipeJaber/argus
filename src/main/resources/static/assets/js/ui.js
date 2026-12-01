@@ -9,7 +9,7 @@ export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
 
 export const brand = '<div class="brand"><span class="brand-mark">◈</span>argus<span class="brand-ai">AI</span></div>';
 
-export const ROLES = { USER: 'Usuário', REVIEWER: 'Revisor' };
+export const ROLES = { USER: 'Usuário', REVIEWER: 'Revisor', ADMIN: 'Administrador' };
 const PILLS = {
   // status do agente
   IN_REVIEW: ['Em revisão', 'amber'],
@@ -19,6 +19,9 @@ const PILLS = {
   TICKET_VALIDATED: ['✓ Validado', 'green'],
   TICKET_VETOED: ['Vetado', 'red'],
   TICKET_OPEN: ['Aberto', 'amber'],
+  // cadastro do usuário
+  USER_ACTIVE: ['Ativo', 'green'],
+  USER_INACTIVE: ['Encerrado', 'red'],
 };
 
 /** Pill de status: a cor vem sempre acompanhada do texto (orientação da identidade visual). */

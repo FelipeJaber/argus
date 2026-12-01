@@ -8,15 +8,19 @@ Plataforma de governança de agentes e modelos de inteligência artificial. Os u
 
 ## Como funciona
 
-Há dois perfis: **Usuário** (quem propõe) e **Revisor** (a equipe de governança).
+Há três perfis: **Usuário** (quem propõe), **Revisor** (a equipe de governança) e **Administrador** (quem gerencia os acessos).
 
 - **Agentes:** o usuário envia o agente com nome, descrição, modelo de IA e instruções (digitadas ou carregadas de um arquivo `.md`). O envio abre um **ticket** na fila dos revisores.
 - **Sites e modelos:** o usuário propõe o modelo (por exemplo, OpenAI · GPT-5) e conta para que a área vai usá-lo. A proposta passa pela mesma curadoria, e só os modelos validados podem ser escolhidos nos agentes.
 - **Validado:** o item fica liberado para todos os usuários, com ressalvas se houver.
 - **Vetado:** o revisor marca um ou mais motivos alinhados às características de IA confiável do [NIST AI RMF](https://www.nist.gov/itl/ai-risk-management-framework): validade e confiabilidade, risco de dano, segurança e resiliência, transparência e responsabilização, explicabilidade, privacidade e LGPD, viés e discriminação, ou "Outro". A explicação é obrigatória e as ressalvas são opcionais. O revisor também decide se o usuário pode editar e reenviar, o que abre um novo ticket.
 - **Visibilidade:** itens em revisão ou vetados só aparecem para quem enviou e para os revisores. Cada ticket fica no histórico com a decisão, os motivos, a explicação e quem revisou.
+- **Cadastros:** o administrador disponibiliza o acesso de novas pessoas, com nome, e-mail, perfil e uma senha inicial, e encerra o cadastro de quem não deve mais entrar.
+  - Um cadastro encerrado não consegue mais entrar, e as sessões abertas caem na hora.
+  - Os agentes, os modelos e os tickets da pessoa continuam no histórico, e o cadastro pode ser reativado.
+  - O administrador não participa da curadoria: ele só vê a tela de usuários.
 
-As capturas de todas as telas e interações, das duas roles, estão em [docs/telas](docs/telas): [acesso](docs/telas/acesso), [usuário](docs/telas/usuario) e [revisor](docs/telas/revisor), em 2880 px de largura.
+As capturas de todas as telas e interações dos três perfis estão em [docs/telas](docs/telas): [acesso](docs/telas/acesso), [usuário](docs/telas/usuario), [revisor](docs/telas/revisor) e [administrador](docs/telas/administrador), em 2880 px de largura.
 
 ## Como rodar
 
@@ -84,6 +88,7 @@ A senha de todos é `Argus@2026`.
 | breno@empresa.exemplo | Usuário | Um agente liberado, um agente vetado sem nova revisão, dois modelos liberados e um site vetado que pode ser reenviado |
 | karen@empresa.exemplo | Revisor | Um ticket de agente e um de modelo aguardando revisão |
 | felipe@empresa.exemplo | Revisor | Os mesmos tickets da Karen |
+| admin@empresa.exemplo | Administrador | Os cadastros acima e um cadastro encerrado (otavio@empresa.exemplo), que não consegue entrar até ser reativado |
 
 ### Problemas comuns
 
@@ -92,6 +97,7 @@ A senha de todos é `Argus@2026`.
   - Com Docker: defina `APP_PORT=8081` no `.env`.
   - Sem Docker: rode `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.port=8081"`.
 - **O login falha logo depois de subir.** Os dados de demonstração são criados um instante depois de o servidor começar a responder. Espere alguns segundos e tente de novo.
+- **O `admin@empresa.exemplo` não entra no Docker.** O banco foi criado por uma versão anterior ao perfil de administrador, e os dados de demonstração só são criados num banco vazio. Rode `docker compose down -v` para recriar o banco.
 - **Troquei `DB_PASSWORD` e a aplicação não conecta.** A senha do PostgreSQL só é definida quando o volume é criado. Rode `docker compose down -v` para recriar o banco.
 - **Erro de versão do Java ao compilar.** O projeto precisa do JDK 21 ou mais novo. No IntelliJ, confira o SDK em *Project Structure*.
 
@@ -101,7 +107,7 @@ A senha de todos é `Argus@2026`.
 .\mvnw.cmd verify
 ```
 
-No Linux ou no macOS, use `./mvnw verify`. São 24 testes, quase todos de integração: sobem a aplicação completa num H2 em memória e cobrem segurança, agentes, curadoria de modelos e tickets.
+No Linux ou no macOS, use `./mvnw verify`. São 30 testes, quase todos de integração: sobem a aplicação completa num H2 em memória e cobrem segurança, agentes, curadoria de modelos, tickets e gestão de usuários.
 
 A cada push, a [CI](.github/workflows/ci.yml) faz três verificações:
 
@@ -110,7 +116,8 @@ A cada push, a [CI](.github/workflows/ci.yml) faz três verificações:
 3. Parte de um Docker vazio, sem imagens, volumes nem cache, e executa `docker compose up --build`. Depois passa o [teste de fumaça](scripts/smoke-test.sh), que cobre:
    - telas, login e sessão;
    - o fluxo de tickets dos agentes, com os motivos do veto;
-   - a curadoria de sites e modelos.
+   - a curadoria de sites e modelos;
+   - a gestão de usuários: criar, encerrar e reativar cadastros.
 
    Por fim, reinicia os contêineres para conferir que os dados continuam no banco.
 
@@ -130,6 +137,8 @@ A documentação completa fica no Swagger (http://localhost:8080/api/swagger). A
 | `DELETE /api/models/v1/{id}` | Revisor: remover um modelo que nenhum agente usa |
 | `GET /api/tickets/v1?status=open\|answered&type=agent\|model` | Todos. O usuário vê só os próprios tickets |
 | `POST /api/tickets/v1/{id}/answer` | Revisor: validar ou vetar |
+| `GET /api/users/v1`, `POST /api/users/v1` | Administrador: listar e criar cadastros |
+| `POST /api/users/v1/{id}/deactivate`, `/activate` | Administrador: encerrar ou reativar um cadastro |
 
 ## Tecnologias
 

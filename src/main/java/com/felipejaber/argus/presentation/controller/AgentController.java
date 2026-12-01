@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 /** Agentes: o usuário envia (abre um ticket) e, se permitido após um veto, edita e reenvia. */
 @RestController
 @RequestMapping("/api/agents/v1")
+@PreAuthorize("hasAnyRole('USER', 'REVIEWER')")
 @RequiredArgsConstructor
 public class AgentController {
 

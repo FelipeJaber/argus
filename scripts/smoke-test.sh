@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Teste de fumaça da aplicação no ar (por exemplo, depois de "docker compose up"): telas, segurança,
-# o fluxo completo de tickets, o catálogo de modelos e a sessão, com os usuários de demonstração.
+# o fluxo completo de tickets, o catálogo de modelos, a gestão de usuários e a sessão, com os usuários de
+# demonstração.
 #
 # Uso:  scripts/smoke-test.sh [url]                     padrão: http://localhost:8080
 #       EXPECT_PERSISTED=1 scripts/smoke-test.sh        também confere que os agentes criados numa
@@ -160,6 +161,38 @@ ok "revisor valida (ticket #$MODEL_TICKET) e o modelo fica liberado para todos"
 call 409 DELETE "/api/models/v1/$MODEL" "$KAREN"
 call 204 DELETE "/api/models/v1/$NEW_MODEL" "$KAREN"
 ok "revisor remove; modelo em uso recusado"
+
+echo "Gestão de usuários"
+login admin; ADMIN=$TOKEN
+call 200 GET /api/auth/v1/me "$ADMIN"
+[[ $(jq -r '.role' <<<"$BODY") == ADMIN ]] || fail "admin deveria ser ADMIN"
+ADMIN_ID=$(jq -r '.id' <<<"$BODY")
+call 403 GET /api/users/v1 "$KAREN"
+call 403 GET /api/agents/v1 "$ADMIN"
+call 200 GET /api/users/v1 "$ADMIN"
+jq -e 'any(.[]; .email == "otavio@empresa.exemplo" and .active == false)' <<<"$BODY" >/dev/null \
+  || fail "o cadastro encerrado de demonstração deveria aparecer como inativo"
+ok "só o administrador gerencia os cadastros, e ele fica fora da curadoria"
+
+# E-mail novo a cada execução: o teste roda de novo sobre o mesmo banco depois do restart.
+NEW_EMAIL="teste-$(date +%s)-$RANDOM@empresa.exemplo"
+user_json=$(jq -nc --arg e "$NEW_EMAIL" '{name: "Pessoa de teste", email: $e, role: "USER", password: "Fumaca2026"}')
+new_login=$(jq -nc --arg e "$NEW_EMAIL" '{email: $e, password: "Fumaca2026"}')
+call 201 POST /api/users/v1 "$ADMIN" "$user_json"
+NEW_USER=$(jq -r '.id' <<<"$BODY")
+call 409 POST /api/users/v1 "$ADMIN" "$user_json"
+call 200 POST /api/auth/v1/login "" "$new_login"
+NEW_TOKEN=$(jq -r '.accessToken' <<<"$BODY")
+ok "administrador disponibiliza o cadastro e a pessoa entra; e-mail repetido recusado"
+
+call 200 POST "/api/users/v1/$NEW_USER/deactivate" "$ADMIN"
+call 401 GET /api/auth/v1/me "$NEW_TOKEN"
+call 401 POST /api/auth/v1/login "" "$new_login"
+ok "cadastro encerrado: a sessão cai na hora e o login é recusado"
+call 200 POST "/api/users/v1/$NEW_USER/activate" "$ADMIN"
+call 200 POST /api/auth/v1/login "" "$new_login"
+call 422 POST "/api/users/v1/$ADMIN_ID/deactivate" "$ADMIN"
+ok "cadastro reativado; o administrador não encerra o próprio cadastro"
 
 echo "Sessão"
 EXTRA=(-b "$WORK/marya.jar" -c "$WORK/marya.jar"); call 200 POST /api/auth/v1/refresh; EXTRA=()

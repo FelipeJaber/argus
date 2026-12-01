@@ -124,6 +124,8 @@ input[aria-invalid="true"] { border-color: var(--bad-fg); }
 .chip { padding: 10px 15px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
 .chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
 .count:not(:empty) { background: var(--warn-bg); color: var(--warn-fg); border-radius: 20px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
+.count.neutral:not(:empty) { background: #edf3ed; color: #456852; }
+.chip.active .count.neutral:not(:empty) { background: #ffffff26; color: #fff; }
 
 /* tabelas */
 .tablewrap { overflow-x: auto; }
@@ -134,6 +136,8 @@ td { font-size: 12px; line-height: 1.6; }
 td strong { font-size: 13px; }
 td.wraptext, .wraptext { min-width: 200px; max-width: 380px; }
 td.actions { white-space: nowrap; }
+.person { display: flex; align-items: center; gap: 11px; }
+table.users td { vertical-align: middle; }
 
 /* diálogos */
 dialog { border: 1px solid var(--line); border-radius: 14px; padding: 28px; max-width: 560px; width: calc(100% - 32px); color: var(--ink); }
@@ -146,6 +150,7 @@ dialog h2 { margin-bottom: 14px; }
 .detail small, small.label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 pre.instructions { margin: 0; padding: 14px 16px; background: #fbfcfa; border: 1px solid var(--line); border-radius: 9px; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.6 ui-monospace, 'Cascadia Code', Consolas, monospace; }
 fieldset.decision { border: 0; padding: 0; margin: 18px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+fieldset.decision.three { grid-template-columns: repeat(3, 1fr); }
 fieldset.decision legend { font-size: 12px; font-weight: 600; margin-bottom: 8px; padding: 0; }
 .option { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 9px; padding: 12px; margin: 0; font-weight: 400; cursor: pointer; }
 .option:has(input:checked) { border-color: var(--green); background: #f1f7ec; }
@@ -208,7 +213,7 @@ fieldset.decision legend { font-size: 12px; font-weight: 600; margin-bottom: 8px
   .content { padding: 22px 16px; }
   .foot { padding: 0 16px 20px; flex-direction: column; }
   .pagehead { flex-direction: column; align-items: flex-start; }
-  .fields, .fields.three, .detail, fieldset.decision { grid-template-columns: 1fr; }
+  .fields, .fields.three, .detail, fieldset.decision, fieldset.decision.three { grid-template-columns: 1fr; }
   .panel { padding: 18px; }
   dialog { padding: 20px; }
   h1 { font-size: 26px; }

@@ -29,7 +29,8 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Dados de demonstração, criados com {@code argus.seed.enabled=true} (perfil dev) e só se o banco estiver vazio.
  * Senha de todos os usuários: {@code argus.seed.password}. Os sites/modelos e os agentes cobrem os casos do fluxo
- * de tickets: liberado, aguardando revisão e vetado (com e sem nova revisão).
+ * de tickets: liberado, aguardando revisão e vetado (com e sem nova revisão). Há também um administrador e um
+ * cadastro encerrado.
  */
 @Slf4j
 @Component
@@ -67,6 +68,11 @@ public class DevDataSeeder implements ApplicationRunner {
         User marya = users.save(new User("Marya Laura Menezes", "marya@empresa.exemplo", hash(), Role.USER));
         User karen = users.save(new User("Karen Quézia Oliveira", "karen@empresa.exemplo", hash(), Role.REVIEWER));
         User felipe = users.save(new User("Felipe Jaber Andrade", "felipe@empresa.exemplo", hash(), Role.REVIEWER));
+        users.save(new User("Administrador", "admin@empresa.exemplo", hash(), Role.ADMIN));
+        // Cadastro encerrado pelo administrador: não entra mais, mas pode ser reativado.
+        User otavio = new User("Otávio Lima", "otavio@empresa.exemplo", hash(), Role.USER);
+        otavio.deactivate();
+        users.save(otavio);
 
         Instant now = clock.instant();
 
@@ -157,7 +163,7 @@ public class DevDataSeeder implements ApplicationRunner {
                 null, false, now.minus(Duration.ofDays(4)).plus(Duration.ofHours(3)));
         tickets.save(t4);
 
-        log.info("Dados de demonstração criados: 4 usuários, 5 sites/modelos, 4 agentes e 9 tickets");
+        log.info("Dados de demonstração criados: 6 usuários (1 encerrado), 5 sites/modelos, 4 agentes e 9 tickets");
     }
 
     private String hash() {

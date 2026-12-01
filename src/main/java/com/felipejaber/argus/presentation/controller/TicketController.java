@@ -31,6 +31,7 @@ import lombok.RequiredArgsConstructor;
  */
 @RestController
 @RequestMapping("/api/tickets/v1")
+@PreAuthorize("hasAnyRole('USER', 'REVIEWER')")
 @RequiredArgsConstructor
 public class TicketController {
 

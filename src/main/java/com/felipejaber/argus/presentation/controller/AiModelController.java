@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 /** Sites/modelos de IA: o usuário propõe (abre um ticket) e reenvia se permitido; o revisor remove. */
 @RestController
 @RequestMapping("/api/models/v1")
+@PreAuthorize("hasAnyRole('USER', 'REVIEWER')")
 @RequiredArgsConstructor
 public class AiModelController {
 

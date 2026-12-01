@@ -5,9 +5,14 @@ import { $, ROLES, brand, esc, firstName, initials, showError, toast } from './u
 import renderLogin from './views/login.js';
 import agents from './views/agents.js';
 import models from './views/models.js';
+import users from './views/users.js';
 
-const ROUTES = { '#/agentes': agents, '#/modelos': models };
-const HOME = '#/agentes';
+// Telas de cada perfil (a primeira é a inicial). O administrador só gerencia os cadastros; a API também recusa
+// as telas da curadoria para ele.
+const CURATION = { '#/agentes': agents, '#/modelos': models };
+const ROUTES_BY_ROLE = { USER: CURATION, REVIEWER: CURATION, ADMIN: { '#/usuarios': users } };
+const routes = () => ROUTES_BY_ROLE[user?.role] || {};
+const home = () => Object.keys(routes())[0];
 let user = null;
 
 auth.onExpired(() => {
@@ -33,7 +38,7 @@ function showLogin() {
 
 function start(loggedUser) {
   user = loggedUser;
-  if (!ROUTES[location.hash]) history.replaceState(null, '', HOME);
+  if (!routes()[location.hash]) history.replaceState(null, '', home());
   renderShell();
   route();
 }
@@ -50,9 +55,12 @@ function renderShell() {
         <div><b>Ambiente de governança</b><span class="hint">${esc(ROLES[user.role] || user.role)}</span></div>
       </div>
       <nav aria-label="Navegação principal">
+        ${user.role === 'ADMIN' ? `
+        <div class="navlabel">ADMINISTRAÇÃO</div>
+        ${nav('#/usuarios', '◎', 'Usuários')}` : `
         <div class="navlabel">GOVERNANÇA DE IA</div>
         ${nav('#/agentes', '▦', 'Agentes')}
-        ${nav('#/modelos', '◇', 'Sites e modelos')}
+        ${nav('#/modelos', '◇', 'Sites e modelos')}`}
       </nav>
       <div class="sidebottom">
         <div class="usercard">
@@ -81,7 +89,8 @@ function renderShell() {
     const name = firstName(user.name);
     user = null;
     await auth.logout();
-    history.replaceState(null, '', HOME);
+    // Sem tela no endereço: quem entrar depois cai na tela inicial do próprio perfil.
+    history.replaceState(null, '', location.pathname);
     showLogin();
     toast(`Até logo, ${name}.`);
   });
@@ -89,8 +98,8 @@ function renderShell() {
 
 async function route() {
   if (!user || !$('#content')) return;
-  const view = ROUTES[location.hash];
-  if (!view) { location.replace(HOME); return; }
+  const view = routes()[location.hash];
+  if (!view) { location.replace(home()); return; }
 
   document.querySelectorAll('[data-nav]').forEach((link) => {
     const active = link.dataset.nav === location.hash;
