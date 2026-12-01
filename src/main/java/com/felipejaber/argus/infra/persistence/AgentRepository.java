@@ -24,7 +24,7 @@ public interface AgentRepository extends JpaRepository<Agent, UUID> {
     @EntityGraph(attributePaths = {"model", "owner"})
     @Query("""
             select a from Agent a
-            where a.owner.id = :userId or a.status = com.felipejaber.argus.domain.agent.AgentStatus.VALIDATED
+            where a.owner.id = :userId or a.status = com.felipejaber.argus.domain.review.ReviewStatus.VALIDATED
             order by a.updatedAt desc
             """)
     List<Agent> findVisibleTo(@Param("userId") UUID userId);

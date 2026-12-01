@@ -29,6 +29,30 @@ export const statusPill = (status) => {
 
 export const decisionPill = (decision) => statusPill(decision ? `TICKET_${decision}` : 'TICKET_OPEN');
 
+/**
+ * Motivos de veto, na ordem das características de IA confiável do NIST AI RMF 1.0 (o enum ReviewReason da API):
+ * [código, rótulo, característica no NIST, o que significa na prática].
+ */
+export const REASONS = [
+  ['RELIABILITY', 'Validade e confiabilidade', 'Valid and Reliable', 'Resultados sem validação ou pouco confiáveis.'],
+  ['SAFETY', 'Risco de dano', 'Safe', 'Pode causar dano ou decidir algo crítico sem supervisão humana.'],
+  ['SECURITY', 'Segurança e resiliência', 'Secure and Resilient', 'Risco de vazamento, invasão ou uso indevido de credenciais.'],
+  ['TRANSPARENCY', 'Transparência e responsabilização', 'Accountable and Transparent', 'Autoria, finalidade ou responsável pouco claros.'],
+  ['EXPLAINABILITY', 'Explicabilidade', 'Explainable and Interpretable', 'Não dá para entender ou justificar as respostas.'],
+  ['PRIVACY', 'Privacidade e LGPD', 'Privacy-Enhanced', 'Expõe ou usa dados pessoais sem necessidade.'],
+  ['FAIRNESS', 'Viés e discriminação', 'Fair, with Harmful Bias Managed', 'Pode tratar pessoas ou grupos de forma injusta.'],
+  ['OTHER', 'Outro', null, 'Descreva na explicação.'],
+];
+const REASON_BY_CODE = Object.fromEntries(REASONS.map((r) => [r[0], r]));
+
+/** Etiquetas com os motivos do veto; o nome da característica no NIST aparece ao passar o mouse. */
+export const reasonTags = (reasons) => (reasons?.length
+  ? `<span class="tags">${reasons.map((code) => {
+    const [, label, nist] = REASON_BY_CODE[code] || [code, code];
+    return `<span class="pill red" ${nist ? `title="NIST AI RMF: ${esc(nist)}"` : ''}>${esc(label)}</span>`;
+  }).join('')}</span>`
+  : '');
+
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 export const fmtDate = (iso) => (iso ? dateFormat.format(new Date(iso)) : '—');
 export const firstName = (name) => String(name || '').trim().split(/\s+/)[0];

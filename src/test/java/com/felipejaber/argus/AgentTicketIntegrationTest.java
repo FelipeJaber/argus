@@ -1,12 +1,13 @@
 package com.felipejaber.argus;
 
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.felipejaber.argus.domain.user.Role;
 import com.jayway.jsonpath.JsonPath;
 
-/** Sites/modelos e o fluxo de tickets: o usuário envia o agente e o revisor valida ou veta. */
+/** Fluxo de tickets dos agentes: o usuário envia o agente e o revisor valida ou veta. */
 public class AgentTicketIntegrationTest extends IntegrationTestBase {
 
     private String owner;
@@ -32,41 +33,9 @@ public class AgentTicketIntegrationTest extends IntegrationTestBase {
         reviewer = bearerFor(createUser("Revisora", Role.REVIEWER));
     }
 
-    // --- sites e modelos ---
-
-    @Test
-    void shouldLetOnlyReviewersManageModels() throws Exception {
-        createModel(owner, "OpenAI", "GPT-5").andExpect(status().isForbidden());
-        createModel(reviewer, "OpenAI", "GPT-5")
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.site").value("OpenAI"));
-        createModel(reviewer, "openai", "gpt-5")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MODEL_ALREADY_EXISTS"));
-
-        mvc.perform(get("/api/models/v1").header(HttpHeaders.AUTHORIZATION, owner))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
-    }
-
-    @Test
-    void shouldNotRemoveModelInUse() throws Exception {
-        String modelId = id(createModel(reviewer, "Anthropic", "Claude Sonnet 5.5"));
-        String unused = id(createModel(reviewer, "Google", "Gemini 2.5 Pro"));
-        sendAgent(owner, modelId);
-
-        mvc.perform(delete("/api/models/v1/{id}", modelId).header(HttpHeaders.AUTHORIZATION, reviewer))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MODEL_IN_USE"));
-        mvc.perform(delete("/api/models/v1/{id}", unused).header(HttpHeaders.AUTHORIZATION, reviewer))
-                .andExpect(status().isNoContent());
-    }
-
-    // --- tickets ---
-
     @Test
     void shouldReleaseAgentToEveryoneOnlyAfterValidation() throws Exception {
-        String modelId = id(createModel(reviewer, "Anthropic", "Claude Sonnet 5.5"));
+        String modelId = approvedModel(owner, reviewer, "Anthropic", "Claude Sonnet 5.5");
 
         // 1) Usuária envia: o agente fica em revisão e abre um ticket.
         MvcResult sent = sendAgent(owner, modelId)
@@ -83,8 +52,9 @@ public class AgentTicketIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/api/agents/v1/{id}", agentId).header(HttpHeaders.AUTHORIZATION, otherUser))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/api/tickets/v1?status=open").header(HttpHeaders.AUTHORIZATION, reviewer))
+        mvc.perform(get("/api/tickets/v1?status=open&type=agent").header(HttpHeaders.AUTHORIZATION, reviewer))
                 .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("AGENT"))
                 .andExpect(jsonPath("$[0].agent.instructions").value("# Prompt\nResponda sobre RH."));
 
         // 3) Só o revisor responde; validado com ressalvas, o agente é liberado.
@@ -97,17 +67,18 @@ public class AgentTicketIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("TICKET_ALREADY_ANSWERED"));
 
-        // 4) Agora todos veem o agente, com as ressalvas.
+        // 4) Agora todos veem o agente, com as ressalvas. O histórico de agentes não mistura os tickets de modelo.
         mvc.perform(get("/api/agents/v1").header(HttpHeaders.AUTHORIZATION, otherUser))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].lastTicket.reservations").value("Não usar com dados de clientes."));
         mvc.perform(get("/api/tickets/v1?status=answered").header(HttpHeaders.AUTHORIZATION, owner))
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("AGENT"));
     }
 
     @Test
     void shouldAllowEditAndNewReviewOnlyWhenReviewerPermits() throws Exception {
-        String modelId = id(createModel(reviewer, "OpenAI", "GPT-5"));
+        String modelId = approvedModel(owner, reviewer, "OpenAI", "GPT-5");
         MvcResult sent = sendAgent(owner, modelId).andReturn();
         String agentId = JsonPath.read(body(sent), "$.id");
         Integer firstTicket = JsonPath.read(body(sent), "$.lastTicket.id");
@@ -137,8 +108,40 @@ public class AgentTicketIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void shouldRequireNistReasonsToVeto() throws Exception {
+        String modelId = approvedModel(owner, reviewer, "OpenAI", "GPT-5");
+        Integer toValidate = JsonPath.read(body(sendAgent(owner, modelId).andReturn()), "$.lastTicket.id");
+        MvcResult sent = sendAgent(owner, modelId).andReturn();
+        String agentId = JsonPath.read(body(sent), "$.id");
+        Integer toVeto = JsonPath.read(body(sent), "$.lastTicket.id");
+
+        // Ao validar, motivos não se aplicam e são descartados.
+        answer(reviewer, toValidate, "VALIDATED", List.of("PRIVACY"), null, null, false)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reasons.length()").value(0));
+
+        // Vetar sem motivo ou com motivo fora da lista é recusado.
+        answer(reviewer, toVeto, "VETOED", List.of(), "Dados de candidatos.", null, false)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        answer(reviewer, toVeto, "VETOED", List.of("QUALQUER"), "Dados de candidatos.", null, false)
+                .andExpect(status().isBadRequest());
+
+        // Com motivos: ficam no ticket, na ordem do NIST AI RMF, e a dona vê no agente.
+        answer(reviewer, toVeto, "VETOED", List.of("FAIRNESS", "PRIVACY"), "Dados de candidatos.", null, false)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reasons[0]").value("PRIVACY"))
+                .andExpect(jsonPath("$.reasons[1]").value("FAIRNESS"));
+        mvc.perform(get("/api/agents/v1/{id}", agentId).header(HttpHeaders.AUTHORIZATION, owner))
+                .andExpect(jsonPath("$.lastTicket.reasons.length()").value(2))
+                .andExpect(jsonPath("$.lastTicket.reasons[0]").value("PRIVACY"));
+        mvc.perform(get("/api/tickets/v1?status=answered").header(HttpHeaders.AUTHORIZATION, reviewer))
+                .andExpect(jsonPath("$[0].reasons[1]").value("FAIRNESS"));
+    }
+
+    @Test
     void shouldLetOnlyUsersSendAgentsAndValidateFields() throws Exception {
-        String modelId = id(createModel(reviewer, "OpenAI", "GPT-5"));
+        String modelId = approvedModel(owner, reviewer, "OpenAI", "GPT-5");
         sendAgent(reviewer, modelId).andExpect(status().isForbidden());
 
         mvc.perform(post("/api/agents/v1").header(HttpHeaders.AUTHORIZATION, owner)
@@ -150,12 +153,6 @@ public class AgentTicketIntegrationTest extends IntegrationTestBase {
 
     // --- apoio ---
 
-    private ResultActions createModel(String as, String site, String name) throws Exception {
-        return mvc.perform(post("/api/models/v1").header(HttpHeaders.AUTHORIZATION, as)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"site\": \"%s\", \"name\": \"%s\", \"url\": \"https://exemplo.com\"}".formatted(site, name)));
-    }
-
     private ResultActions sendAgent(String as, String modelId) throws Exception {
         return mvc.perform(post("/api/agents/v1").header(HttpHeaders.AUTHORIZATION, as)
                 .contentType(MediaType.APPLICATION_JSON).content(agentJson("Assistente de RH", modelId)));
@@ -166,27 +163,10 @@ public class AgentTicketIntegrationTest extends IntegrationTestBase {
                 .contentType(MediaType.APPLICATION_JSON).content(agentJson("Assistente de RH v2", modelId)));
     }
 
-    private ResultActions answer(String as, Integer ticketId, String decision, String explanation, String reservations,
-            boolean allowResubmission) throws Exception {
-        return mvc.perform(post("/api/tickets/v1/{id}/answer", ticketId).header(HttpHeaders.AUTHORIZATION, as)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"decision": "%s", "explanation": %s, "reservations": %s, "allowResubmission": %s}
-                        """.formatted(decision, quote(explanation), quote(reservations), allowResubmission)));
-    }
-
     private static String agentJson(String name, String modelId) {
         return """
                 {"name": "%s", "description": "Tira dúvidas de RH.",
                  "instructions": "# Prompt\\nResponda sobre RH.", "modelId": "%s"}
                 """.formatted(name, modelId);
-    }
-
-    private static String quote(String text) {
-        return text == null ? "null" : "\"" + text + "\"";
-    }
-
-    private static String id(ResultActions result) throws Exception {
-        return JsonPath.read(body(result.andReturn()), "$.id");
     }
 }

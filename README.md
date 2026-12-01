@@ -5,7 +5,9 @@
 Governança de agentes de inteligência artificial. O usuário envia um agente (nome, descrição, modelo de IA e instruções), e o envio abre um **ticket**. Um revisor responde o ticket:
 
 - **Validado:** o agente fica liberado para todos os usuários, com ressalvas se houver.
-- **Vetado:** a explicação é obrigatória e as ressalvas são opcionais. O revisor decide se o usuário pode editar o agente e reenviá-lo, o que abre um novo ticket.
+- **Vetado:** o revisor marca um ou mais motivos alinhados às características de IA confiável do [NIST AI RMF](https://www.nist.gov/itl/ai-risk-management-framework) (privacidade, viés, segurança, transparência e outros, ou "Outro"). A explicação é obrigatória e as ressalvas são opcionais. O revisor decide se o usuário pode editar o agente e reenviá-lo, o que abre um novo ticket.
+
+Os sites e modelos de IA passam pela mesma curadoria: o usuário propõe o modelo e conta para que a área vai usá-lo, o revisor valida ou veta, e só os modelos validados podem ser escolhidos nos agentes.
 
 ![Fluxo do sistema](docs/fluxo/fluxo-do-sistema.png)
 

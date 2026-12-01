@@ -11,10 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.felipejaber.argus.application.shared.CurrentUser;
 import com.felipejaber.argus.domain.agent.Agent;
-import com.felipejaber.argus.domain.agent.AgentStatus;
-import com.felipejaber.argus.domain.agent.ReviewTicket;
 import com.felipejaber.argus.domain.aimodel.AiModel;
 import com.felipejaber.argus.domain.exception.BusinessException;
+import com.felipejaber.argus.domain.review.ReviewTicket;
 import com.felipejaber.argus.domain.user.Role;
 import com.felipejaber.argus.domain.user.User;
 import com.felipejaber.argus.infra.persistence.AgentRepository;
@@ -49,8 +48,7 @@ public class AgentService {
     @Transactional(readOnly = true)
     public AgentResponse get(UUID id, CurrentUser me) {
         Agent agent = find(id);
-        boolean visible = me.role() == Role.REVIEWER || agent.isOwnedBy(me.id())
-                || agent.getStatus() == AgentStatus.VALIDATED;
+        boolean visible = me.role() == Role.REVIEWER || agent.isOwnedBy(me.id()) || agent.isValidated();
         if (!visible) {
             throw BusinessException.notFound("Agente");
         }
@@ -63,7 +61,7 @@ public class AgentService {
         User owner = users.findById(me.id()).orElseThrow(() -> BusinessException.notFound("Usuário"));
         Agent agent = agents.save(new Agent(request.name(), request.description(), request.instructions(),
                 model(request), owner));
-        ReviewTicket ticket = tickets.save(new ReviewTicket(agent, clock.instant()));
+        ReviewTicket ticket = tickets.save(ReviewTicket.forAgent(agent, clock.instant()));
         return AgentResponse.from(agent, ticket);
     }
 
@@ -75,7 +73,7 @@ public class AgentService {
             throw BusinessException.notFound("Agente");
         }
         agent.resubmit(request.name(), request.description(), request.instructions(), model(request));
-        ReviewTicket ticket = tickets.save(new ReviewTicket(agent, clock.instant()));
+        ReviewTicket ticket = tickets.save(ReviewTicket.forAgent(agent, clock.instant()));
         return AgentResponse.from(agent, ticket);
     }
 
@@ -83,9 +81,15 @@ public class AgentService {
         return agents.findWithDetailsById(id).orElseThrow(() -> BusinessException.notFound("Agente"));
     }
 
+    /** Só modelos validados na curadoria podem ser usados nos agentes. */
     private AiModel model(AgentRequest request) {
-        return models.findById(request.modelId())
+        AiModel model = models.findById(request.modelId())
                 .orElseThrow(() -> BusinessException.unprocessable("MODEL_NOT_FOUND", "Modelo de IA não encontrado."));
+        if (!model.isValidated()) {
+            throw BusinessException.unprocessable("MODEL_NOT_AVAILABLE",
+                    "Este modelo ainda não foi liberado na curadoria de sites e modelos.");
+        }
+        return model;
     }
 
     private Map<UUID, ReviewTicket> lastTickets(List<UUID> agentIds) {

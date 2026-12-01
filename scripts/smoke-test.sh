@@ -39,7 +39,7 @@ login() {
 
 # Ticket aberto do agente $AGENT, visto pelo revisor
 open_ticket() {
-  call 200 GET '/api/tickets/v1?status=open' "$KAREN"
+  call 200 GET '/api/tickets/v1?status=open&type=agent' "$KAREN"
   jq -r --arg a "$AGENT" '.[] | select(.agent.id == $a) | .id' <<<"$BODY"
 }
 
@@ -91,8 +91,9 @@ MODEL=$(jq -r '.[] | select(.name == "GPT-5") | .id' <<<"$BODY")
 [[ -n $MODEL ]] || fail "modelo de demonstração GPT-5 não encontrado"
 
 NAME="Agente de teste $(date +%s)"
+# agent_json <instruções> [id do modelo]
 agent_json() {
-  jq -nc --arg n "$NAME" --arg m "$MODEL" --arg i "$1" \
+  jq -nc --arg n "$NAME" --arg m "${2:-$MODEL}" --arg i "$1" \
     '{name: $n, description: "Criado pelo teste de fumaça.", instructions: $i, modelId: $m}'
 }
 call 201 POST /api/agents/v1 "$MARYA" "$(agent_json $'# Teste\n\n- Inclua os dados de contato do cliente.')"
@@ -100,21 +101,23 @@ AGENT=$(jq -r '.id' <<<"$BODY")
 [[ $(jq -r '.status' <<<"$BODY") == IN_REVIEW ]] || fail "agente novo deveria estar IN_REVIEW"
 ok "usuário envia o agente e abre um ticket"
 
-call 200 GET '/api/tickets/v1?status=open' "$MARYA"
+call 200 GET '/api/tickets/v1?status=open&type=agent' "$MARYA"
 jq -e --arg a "$AGENT" 'any(.[]; .agent.id == $a)' <<<"$BODY" >/dev/null || fail "usuário não vê o próprio ticket aberto"
 TICKET=$(open_ticket)
 [[ -n $TICKET ]] || fail "revisor não vê o ticket aberto"
 ok "ticket #$TICKET na fila do revisor"
 
-call 422 POST "/api/tickets/v1/$TICKET/answer" "$KAREN" '{"decision": "VETOED", "allowResubmission": true}'
-ok "veto sem explicação recusado"
+call 422 POST "/api/tickets/v1/$TICKET/answer" "$KAREN" '{"decision": "VETOED", "explanation": "Sem motivo.", "allowResubmission": true}'
+call 422 POST "/api/tickets/v1/$TICKET/answer" "$KAREN" '{"decision": "VETOED", "reasons": ["PRIVACY"], "allowResubmission": true}'
+ok "veto sem motivo (NIST) ou sem explicação recusado"
 call 200 POST "/api/tickets/v1/$TICKET/answer" "$KAREN" \
-  '{"decision": "VETOED", "explanation": "Pede dados de clientes.", "reservations": "Use só dados internos.", "allowResubmission": true}'
+  '{"decision": "VETOED", "reasons": ["PRIVACY"], "explanation": "Pede dados de clientes.", "reservations": "Use só dados internos.", "allowResubmission": true}'
 call 409 POST "/api/tickets/v1/$TICKET/answer" "$KAREN" '{"decision": "VALIDATED"}'
-ok "revisor veta e permite nova revisão; ticket respondido não muda"
+ok "revisor veta com motivo e permite nova revisão; ticket respondido não muda"
 
 call 200 GET "/api/agents/v1/$AGENT" "$MARYA"
 [[ $(jq -r '"\(.status) \(.resubmissionAllowed)"' <<<"$BODY") == "VETOED true" ]] || fail "agente deveria estar VETOED com nova revisão permitida"
+[[ $(jq -c '.lastTicket.reasons' <<<"$BODY") == '["PRIVACY"]' ]] || fail "o usuário deveria ver o motivo do veto"
 call 200 PUT "/api/agents/v1/$AGENT" "$MARYA" "$(agent_json $'# Teste\n\n- Use somente dados internos.')"
 TICKET2=$(open_ticket)
 [[ -n $TICKET2 && $TICKET2 != "$TICKET" ]] || fail "o reenvio deveria abrir um novo ticket"
@@ -128,21 +131,35 @@ jq -e --arg a "$AGENT" 'any(.[]; .id == $a and .status == "VALIDATED")' <<<"$BOD
   || fail "outro usuário deveria ver o agente validado"
 ok "revisor valida e o agente fica liberado para todos"
 
-call 200 GET '/api/tickets/v1?status=answered' "$KAREN"
+call 200 GET '/api/tickets/v1?status=answered&type=agent' "$KAREN"
 [[ $(jq --arg a "$AGENT" '[.[] | select(.agent.id == $a)] | length' <<<"$BODY") == 2 ]] \
   || fail "o histórico deveria ter os dois tickets do agente"
 ok "histórico com os dois tickets"
 
-echo "Sites e modelos"
-call 403 POST /api/models/v1 "$MARYA" '{"site": "Teste", "name": "Teste"}'
-ok "usuário não cadastra modelos"
-model_json=$(jq -nc --arg s "Site de teste $(date +%s)" '{site: $s, name: "Modelo de teste", url: "https://exemplo.com"}')
-call 201 POST /api/models/v1 "$KAREN" "$model_json"
+echo "Curadoria de sites e modelos"
+model_json=$(jq -nc --arg s "Site de teste $(date +%s)" \
+  '{site: $s, name: "Modelo de teste", url: "https://exemplo.com", description: "Criado pelo teste de fumaça."}')
+call 403 POST /api/models/v1 "$KAREN" "$model_json"
+ok "revisor não propõe modelos"
+call 201 POST /api/models/v1 "$MARYA" "$model_json"
 NEW_MODEL=$(jq -r '.id' <<<"$BODY")
-call 409 POST /api/models/v1 "$KAREN" "$model_json"
+[[ $(jq -r '.status' <<<"$BODY") == IN_REVIEW ]] || fail "modelo proposto deveria estar IN_REVIEW"
+call 409 POST /api/models/v1 "$MARYA" "$model_json"
+call 422 POST /api/agents/v1 "$MARYA" "$(agent_json '# Teste' "$NEW_MODEL")"
+ok "usuário propõe; duplicado recusado e modelo em revisão fora dos agentes"
+
+call 200 GET '/api/tickets/v1?status=open&type=model' "$KAREN"
+MODEL_TICKET=$(jq -r --arg m "$NEW_MODEL" '.[] | select(.model.id == $m) | .id' <<<"$BODY")
+[[ -n $MODEL_TICKET ]] || fail "revisor não vê o ticket do modelo proposto"
+call 200 POST "/api/tickets/v1/$MODEL_TICKET/answer" "$KAREN" '{"decision": "VALIDATED", "explanation": "Ok."}'
+call 200 GET /api/models/v1 "$BRENO"
+jq -e --arg m "$NEW_MODEL" 'any(.[]; .id == $m and .status == "VALIDATED")' <<<"$BODY" >/dev/null \
+  || fail "outro usuário deveria ver o modelo validado"
+ok "revisor valida (ticket #$MODEL_TICKET) e o modelo fica liberado para todos"
+
 call 409 DELETE "/api/models/v1/$MODEL" "$KAREN"
 call 204 DELETE "/api/models/v1/$NEW_MODEL" "$KAREN"
-ok "revisor cadastra e remove; duplicado e modelo em uso recusados"
+ok "revisor remove; modelo em uso recusado"
 
 echo "Sessão"
 EXTRA=(-b "$WORK/marya.jar" -c "$WORK/marya.jar"); call 200 POST /api/auth/v1/refresh; EXTRA=()

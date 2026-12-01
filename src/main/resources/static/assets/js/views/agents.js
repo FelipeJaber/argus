@@ -1,5 +1,6 @@
 import { api } from '../api.js';
-import { $, decisionPill, esc, fmtDate, head, openDialog, showError, statusPill, toast } from '../ui.js';
+import { $, esc, fmtDate, head, openDialog, showError, statusPill, toast } from '../ui.js';
+import { answeredTicketsTable, empty, response, reviewTicket, vetoNotice } from './curation.js';
 
 const MAX_INSTRUCTIONS = 20000;
 
@@ -35,7 +36,7 @@ export default {
 
     const load = async () => {
       if (tab === 'open' || tab === 'answered') {
-        tickets = await api.get(`/tickets/v1?status=${tab}`);
+        tickets = await api.get(`/tickets/v1?status=${tab}&type=agent`);
       } else {
         agents = await api.get('/agents/v1');
       }
@@ -45,14 +46,17 @@ export default {
     const draw = () => {
       const list = $('#list', el);
       if (tab === 'open') list.innerHTML = openTicketsTable(tickets);
-      if (tab === 'answered') list.innerHTML = answeredTicketsTable(tickets);
+      if (tab === 'answered') {
+        list.innerHTML = answeredTicketsTable(tickets, 'Agente',
+          (t) => `${agentCell(t.agent)}<br><span class="muted">${esc(t.agent.owner.name)}</span>`);
+      }
       if (tab === 'mine') list.innerHTML = myAgentsTable(agents.filter((a) => a.owner.id === user.id));
       if (tab === 'released') list.innerHTML = releasedTable(agents.filter((a) => a.status === 'VALIDATED'));
     };
 
     const refreshOpenCount = async () => {
       if (!reviewer) return;
-      const open = tab === 'open' ? tickets : await api.get('/tickets/v1?status=open');
+      const open = tab === 'open' ? tickets : await api.get('/tickets/v1?status=open&type=agent');
       $('[data-count="open"]', el).textContent = open.length ? String(open.length) : '';
     };
 
@@ -85,7 +89,8 @@ export default {
       }
       if (action === 'review') {
         const ticket = tickets.find((t) => String(t.id) === id);
-        const answered = await reviewTicket(ticket);
+        const answered = await reviewTicket(ticket, `Ticket #${ticket.id} · ${esc(ticket.agent.name)}`,
+          agentDetails(ticket.agent));
         if (answered) {
           toast(answered.decision === 'VALIDATED'
             ? `Ticket #${answered.id} validado: ${answered.agent.name} está liberado para todos.`
@@ -105,16 +110,6 @@ export default {
 
 const modelCell = (m) => `${esc(m.name)}<br><span class="muted">${esc(m.site)}</span>`;
 const agentCell = (a) => `<strong>${esc(a.name)}</strong><br><span class="muted wraptext">${esc(a.description)}</span>`;
-const empty = (text) => `<div class="empty">${text}</div>`;
-
-function response(t) {
-  if (!t) return '<span class="muted">—</span>';
-  if (!t.decision) return `<span class="muted">Ticket #${t.id} aguardando revisão</span>`;
-  return `<b>Ticket #${t.id}</b> ${decisionPill(t.decision)}
-    ${t.explanation ? `<br>${esc(t.explanation)}` : ''}
-    ${t.reservations ? `<br><span class="reservation">Ressalvas: ${esc(t.reservations)}</span>` : ''}
-    <br><span class="muted">${esc(t.reviewer?.name)} · ${esc(fmtDate(t.answeredAt))}</span>`;
-}
 
 function myAgentsTable(agents) {
   if (!agents.length) return empty('Você ainda não enviou nenhum agente. Use <b>+ Enviar agente</b>.');
@@ -161,21 +156,6 @@ function openTicketsTable(tickets) {
     </tr>`).join('')}</tbody></table></div>`;
 }
 
-function answeredTicketsTable(tickets) {
-  if (!tickets.length) return empty('Nenhum ticket respondido ainda.');
-  return `<div class="tablewrap"><table>
-    <thead><tr><th>Ticket</th><th>Agente</th><th>Decisão</th><th>Explicação e ressalvas</th><th>Revisor</th></tr></thead>
-    <tbody>${tickets.map((t) => `<tr>
-      <td><b>#${t.id}</b></td>
-      <td>${agentCell(t.agent)}<br><span class="muted">${esc(t.agent.owner.name)}</span></td>
-      <td>${decisionPill(t.decision)}${t.decision === 'VETOED'
-        ? `<br><span class="muted">${t.allowResubmission ? 'Nova revisão permitida' : 'Sem nova revisão'}</span>` : ''}</td>
-      <td class="wraptext">${t.explanation ? esc(t.explanation) : '<span class="muted">—</span>'}
-        ${t.reservations ? `<br><span class="reservation">Ressalvas: ${esc(t.reservations)}</span>` : ''}</td>
-      <td>${esc(t.reviewer?.name)}<br><span class="muted">${esc(fmtDate(t.answeredAt))}</span></td>
-    </tr>`).join('')}</tbody></table></div>`;
-}
-
 // --- diálogos ---
 
 function agentDetails(a) {
@@ -199,18 +179,17 @@ function viewAgent(agent) {
 }
 
 async function agentForm(agent) {
-  const models = await api.get('/models/v1');
+  // Só modelos validados na curadoria de sites e modelos podem ser usados.
+  const models = (await api.get('/models/v1')).filter((m) => m.status === 'VALIDATED');
   if (!models.length) {
-    toast('Nenhum modelo de IA cadastrado ainda. Peça a um revisor para cadastrar em Sites e modelos.', 'error');
+    toast('Nenhum modelo de IA liberado ainda. Proponha um em Sites e modelos.', 'error');
     return null;
   }
-  const t = agent?.lastTicket;
   const promise = openDialog({
     title: agent ? `Editar e reenviar “${esc(agent.name)}”` : 'Enviar agente para revisão',
     wide: true,
     body: `
-      ${t?.decision === 'VETOED' ? `<div class="notice bad">Vetado no ticket #${t.id}: ${esc(t.explanation)}
-        ${t.reservations ? `<br>Ressalvas: ${esc(t.reservations)}` : ''}</div>` : ''}
+      ${vetoNotice(agent?.lastTicket)}
       <div class="fields">
         <div><label for="a-name">Nome do agente *</label>
           <input id="a-name" name="name" required maxlength="120" value="${esc(agent?.name)}" placeholder="Ex.: Assistente de projetos"></div>
@@ -260,47 +239,4 @@ function wireFileInput(dialog) {
     }
     file.value = '';
   });
-}
-
-function reviewTicket(ticket) {
-  const promise = openDialog({
-    title: `Ticket #${ticket.id} · ${esc(ticket.agent.name)}`,
-    wide: true,
-    body: `${agentDetails(ticket.agent)}
-      <fieldset class="decision">
-        <legend>Decisão *</legend>
-        <label class="option"><input type="radio" name="decision" value="VALIDATED" required>
-          <span><b>Validar</b><br><span class="hint">O agente fica liberado para todos os usuários.</span></span></label>
-        <label class="option"><input type="radio" name="decision" value="VETOED">
-          <span><b>Vetar</b><br><span class="hint">O agente não é liberado. Explique o motivo.</span></span></label>
-      </fieldset>
-      <label for="t-expl">Explicação <small>(obrigatória ao vetar)</small></label>
-      <textarea id="t-expl" name="explanation" maxlength="1000" rows="3"></textarea>
-      <label for="t-res">Ressalvas <small>(opcional)</small></label>
-      <textarea id="t-res" name="reservations" maxlength="1000" rows="2"
-        placeholder="Condições de uso ou pontos de atenção"></textarea>
-      <label class="check" id="t-allow-row" hidden><input type="checkbox" name="allowResubmission">
-        Permitir que o usuário edite o agente e envie para nova revisão</label>`,
-    actions: [{
-      label: 'Enviar resposta',
-      value: 'answer',
-      run: (form) => {
-        const decision = form.elements.namedItem('decision').value;
-        if (!decision) throw new Error('Escolha validar ou vetar.');
-        return api.post(`/tickets/v1/${ticket.id}/answer`, {
-          decision,
-          explanation: form.elements.namedItem('explanation').value.trim() || null,
-          reservations: form.elements.namedItem('reservations').value.trim() || null,
-          allowResubmission: form.elements.namedItem('allowResubmission').checked,
-        });
-      },
-    }],
-  });
-  const dialog = document.querySelector('dialog:last-of-type');
-  dialog.querySelectorAll('input[name="decision"]').forEach((radio) => radio.addEventListener('change', () => {
-    const veto = radio.value === 'VETOED';
-    $('#t-allow-row', dialog).hidden = !veto;
-    $('#t-expl', dialog).required = veto;
-  }));
-  return promise;
 }
