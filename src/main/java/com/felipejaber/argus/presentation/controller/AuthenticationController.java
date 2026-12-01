@@ -19,6 +19,7 @@ import com.felipejaber.argus.application.shared.CurrentUser;
 import com.felipejaber.argus.domain.exception.BusinessException;
 import com.felipejaber.argus.presentation.dtos.AuthRequest;
 import com.felipejaber.argus.presentation.dtos.AuthenticatedUserResponse;
+import com.felipejaber.argus.presentation.dtos.PasswordChangeRequest;
 import com.felipejaber.argus.presentation.dtos.UserResponse;
 import com.felipejaber.argus.presentation.handler.GlobalExceptionHandler;
 
@@ -74,6 +75,14 @@ public class AuthenticationController {
     @GetMapping("/me")
     public UserResponse me(@AuthenticationPrincipal CurrentUser me) {
         return UserResponse.from(authService.me(me));
+    }
+
+    /** Troca da própria senha (qualquer perfil). A sessão atual continua; as outras são encerradas. */
+    @PostMapping("/password")
+    public ResponseEntity<Void> changePassword(@Valid @RequestBody PasswordChangeRequest request,
+            @AuthenticationPrincipal CurrentUser me) {
+        authService.changePassword(me, request.currentPassword(), request.newPassword());
+        return ResponseEntity.noContent().build();
     }
 
     private ResponseEntity<AuthenticatedUserResponse> respond(AuthResult result) {

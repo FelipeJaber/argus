@@ -139,6 +139,15 @@ td.actions { white-space: nowrap; }
 .person { display: flex; align-items: center; gap: 11px; }
 table.users td { vertical-align: middle; }
 
+/* configurações da conta */
+.settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; align-items: start; }
+.settings .panel { margin: 0; }
+.settings form > div + div:not(.form-error) { margin-top: 16px; }
+.settings .person { margin-bottom: 22px; }
+.person.big .avatar { width: 46px; height: 46px; font-size: 15px; }
+.settings .detail + .hint { margin-top: 20px; }
+.formactions { margin-top: 20px; display: flex; justify-content: flex-end; }
+
 /* diálogos */
 dialog { border: 1px solid var(--line); border-radius: 14px; padding: 28px; max-width: 560px; width: calc(100% - 32px); color: var(--ink); }
 dialog.wide { max-width: 860px; }
@@ -213,7 +222,7 @@ fieldset.decision legend { font-size: 12px; font-weight: 600; margin-bottom: 8px
   .content { padding: 22px 16px; }
   .foot { padding: 0 16px 20px; flex-direction: column; }
   .pagehead { flex-direction: column; align-items: flex-start; }
-  .fields, .fields.three, .detail, fieldset.decision, fieldset.decision.three { grid-template-columns: 1fr; }
+  .fields, .fields.three, .detail, fieldset.decision, fieldset.decision.three, .settings { grid-template-columns: 1fr; }
   .panel { padding: 18px; }
   dialog { padding: 20px; }
   h1 { font-size: 26px; }

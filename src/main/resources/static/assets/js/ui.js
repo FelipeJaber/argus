@@ -65,6 +65,34 @@ export function head(kicker, title, description, action = '') {
   return `<div class="pagehead"><div><div class="eyebrow muted">${kicker}</div><h1>${title}</h1><p>${description}</p></div>${action}</div>`;
 }
 
+/** A mesma regra da API (@StrongPassword). */
+export const PASSWORD_RULE = 'Pelo menos 8 caracteres, com letras e números.';
+
+/** Campo de senha com o botão "Mostrar/Ocultar". */
+export function passwordField(id, name, label, { autocomplete = 'new-password', hint = '', minlength = 8 } = {}) {
+  return `<div>
+      <label for="${id}">${label}</label>
+      <div class="password">
+        <input id="${id}" name="${name}" type="password" required ${minlength ? `minlength="${minlength}"` : ''}
+          maxlength="72" autocomplete="${autocomplete}">
+        <button type="button" class="reveal" data-reveal aria-controls="${id}" aria-pressed="false">Mostrar</button>
+      </div>
+      ${hint ? `<p class="hint">${hint}</p>` : ''}
+    </div>`;
+}
+
+// O listener fica no documento: os campos de senha são criados depois (telas e diálogos).
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-reveal]');
+  if (!button) return;
+  const input = document.getElementById(button.getAttribute('aria-controls'));
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  button.textContent = show ? 'Ocultar' : 'Mostrar';
+  button.setAttribute('aria-pressed', String(show));
+  input.focus();
+});
+
 let toastTimer;
 export function toast(message, kind = 'info') {
   const el = $('#toast');

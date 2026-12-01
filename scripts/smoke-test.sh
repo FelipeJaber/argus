@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Teste de fumaça da aplicação no ar (por exemplo, depois de "docker compose up"): telas, segurança,
-# o fluxo completo de tickets, o catálogo de modelos, a gestão de usuários e a sessão, com os usuários de
-# demonstração.
+# o fluxo completo de tickets, o catálogo de modelos, a gestão de usuários, a troca de senha e a sessão, com os
+# usuários de demonstração.
 #
 # Uso:  scripts/smoke-test.sh [url]                     padrão: http://localhost:8080
 #       EXPECT_PERSISTED=1 scripts/smoke-test.sh        também confere que os agentes criados numa
@@ -191,8 +191,19 @@ call 401 POST /api/auth/v1/login "" "$new_login"
 ok "cadastro encerrado: a sessão cai na hora e o login é recusado"
 call 200 POST "/api/users/v1/$NEW_USER/activate" "$ADMIN"
 call 200 POST /api/auth/v1/login "" "$new_login"
+NEW_TOKEN=$(jq -r '.accessToken' <<<"$BODY")
 call 422 POST "/api/users/v1/$ADMIN_ID/deactivate" "$ADMIN"
 ok "cadastro reativado; o administrador não encerra o próprio cadastro"
+
+echo "Configurações: trocar a própria senha"
+call 422 POST /api/auth/v1/password "$NEW_TOKEN" '{"currentPassword": "senha-errada1", "newPassword": "Fumaca2027"}'
+call 400 POST /api/auth/v1/password "$NEW_TOKEN" '{"currentPassword": "Fumaca2026", "newPassword": "curta"}'
+ok "senha atual errada e senha nova fora da regra recusadas"
+call 204 POST /api/auth/v1/password "$NEW_TOKEN" '{"currentPassword": "Fumaca2026", "newPassword": "Fumaca2027"}'
+call 200 GET /api/auth/v1/me "$NEW_TOKEN"
+call 401 POST /api/auth/v1/login "" "$new_login"
+call 200 POST /api/auth/v1/login "" "$(jq -nc --arg e "$NEW_EMAIL" '{email: $e, password: "Fumaca2027"}')"
+ok "a pessoa troca a senha, continua logada e passa a entrar só com a nova"
 
 echo "Sessão"
 EXTRA=(-b "$WORK/marya.jar" -c "$WORK/marya.jar"); call 200 POST /api/auth/v1/refresh; EXTRA=()

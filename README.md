@@ -19,6 +19,9 @@ Há três perfis: **Usuário** (quem propõe), **Revisor** (a equipe de governan
   - Um cadastro encerrado não consegue mais entrar, e as sessões abertas caem na hora.
   - Os agentes, os modelos e os tickets da pessoa continuam no histórico, e o cadastro pode ser reativado.
   - O administrador não participa da curadoria: ele só vê a tela de usuários.
+- **Configurações:** em qualquer perfil, a pessoa vê os próprios dados e troca a própria senha.
+  - A troca exige a senha atual, e as tentativas erradas contam para o bloqueio, como no login.
+  - Ao trocar, as sessões abertas em outros dispositivos são encerradas e a atual continua.
 
 As capturas de todas as telas e interações dos três perfis estão em [docs/telas](docs/telas): [acesso](docs/telas/acesso), [usuário](docs/telas/usuario), [revisor](docs/telas/revisor) e [administrador](docs/telas/administrador), em 2880 px de largura.
 
@@ -107,7 +110,7 @@ A senha de todos é `Argus@2026`.
 .\mvnw.cmd verify
 ```
 
-No Linux ou no macOS, use `./mvnw verify`. São 30 testes, quase todos de integração: sobem a aplicação completa num H2 em memória e cobrem segurança, agentes, curadoria de modelos, tickets e gestão de usuários.
+No Linux ou no macOS, use `./mvnw verify`. São 33 testes, quase todos de integração: sobem a aplicação completa num H2 em memória e cobrem segurança, agentes, curadoria de modelos, tickets, gestão de usuários e troca de senha.
 
 A cada push, a [CI](.github/workflows/ci.yml) faz três verificações:
 
@@ -117,7 +120,8 @@ A cada push, a [CI](.github/workflows/ci.yml) faz três verificações:
    - telas, login e sessão;
    - o fluxo de tickets dos agentes, com os motivos do veto;
    - a curadoria de sites e modelos;
-   - a gestão de usuários: criar, encerrar e reativar cadastros.
+   - a gestão de usuários: criar, encerrar e reativar cadastros;
+   - a troca da própria senha.
 
    Por fim, reinicia os contêineres para conferir que os dados continuam no banco.
 
@@ -130,6 +134,7 @@ A documentação completa fica no Swagger (http://localhost:8080/api/swagger). A
 | Rota | Quem usa |
 |---|---|
 | `POST /api/auth/v1/login`, `/refresh`, `/logout` | Todos |
+| `GET /api/auth/v1/me`, `POST /api/auth/v1/password` | Todos: ver os próprios dados e trocar a própria senha |
 | `GET /api/agents/v1` | Todos. O usuário vê os próprios agentes e os liberados |
 | `POST /api/agents/v1`, `PUT /api/agents/v1/{id}` | Usuário: enviar, ou editar e reenviar |
 | `GET /api/models/v1` | Todos. O usuário vê as próprias propostas e os modelos liberados |

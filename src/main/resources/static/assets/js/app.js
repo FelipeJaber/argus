@@ -6,11 +6,13 @@ import renderLogin from './views/login.js';
 import agents from './views/agents.js';
 import models from './views/models.js';
 import users from './views/users.js';
+import settings from './views/settings.js';
 
 // Telas de cada perfil (a primeira é a inicial). O administrador só gerencia os cadastros; a API também recusa
-// as telas da curadoria para ele.
-const CURATION = { '#/agentes': agents, '#/modelos': models };
-const ROUTES_BY_ROLE = { USER: CURATION, REVIEWER: CURATION, ADMIN: { '#/usuarios': users } };
+// as telas da curadoria para ele. Configurações (trocar a própria senha) vale para todos.
+const ACCOUNT = { '#/configuracoes': settings };
+const CURATION = { '#/agentes': agents, '#/modelos': models, ...ACCOUNT };
+const ROUTES_BY_ROLE = { USER: CURATION, REVIEWER: CURATION, ADMIN: { '#/usuarios': users, ...ACCOUNT } };
 const routes = () => ROUTES_BY_ROLE[user?.role] || {};
 const home = () => Object.keys(routes())[0];
 let user = null;
@@ -61,6 +63,8 @@ function renderShell() {
         <div class="navlabel">GOVERNANÇA DE IA</div>
         ${nav('#/agentes', '▦', 'Agentes')}
         ${nav('#/modelos', '◇', 'Sites e modelos')}`}
+        <div class="navlabel">CONTA</div>
+        ${nav('#/configuracoes', '⚙', 'Configurações')}
       </nav>
       <div class="sidebottom">
         <div class="usercard">

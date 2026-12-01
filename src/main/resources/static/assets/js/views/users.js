@@ -1,5 +1,7 @@
 import { api } from '../api.js';
-import { $, ROLES, esc, fmtDate, head, initials, openDialog, showError, statusPill, toast } from '../ui.js';
+import {
+  $, PASSWORD_RULE, ROLES, esc, fmtDate, head, initials, openDialog, passwordField, showError, statusPill, toast,
+} from '../ui.js';
 
 /**
  * Usuários (só o administrador): disponibiliza novos cadastros e encerra ou reativa os existentes. Encerrar não
@@ -151,15 +153,10 @@ function userForm() {
           <input type="radio" name="role" value="${role}" required ${i === 0 ? 'checked' : ''}>
           <span><b>${ROLES[role]}</b><br><span class="hint">${hint}</span></span></label>`).join('')}
       </fieldset>
-      <div>
-        <label for="u-password">Senha inicial *</label>
-        <div class="password">
-          <input id="u-password" name="password" type="password" required minlength="8" maxlength="72"
-            autocomplete="new-password">
-          <button type="button" class="reveal" data-reveal aria-controls="u-password" aria-pressed="false">Mostrar</button>
-        </div>
-        <p class="hint">Pelo menos 8 caracteres, com letras e números. Passe a senha para a pessoa por um canal seguro.</p>
-      </div>`,
+      ${passwordField('u-password', 'password', 'Senha inicial *', {
+    autocomplete: 'new-password',
+    hint: `${PASSWORD_RULE} Passe a senha para a pessoa por um canal seguro.`,
+  })}`,
     actions: [{
       label: 'Disponibilizar acesso',
       value: 'create',
@@ -173,15 +170,3 @@ function userForm() {
     }],
   });
 }
-
-// "Mostrar/Ocultar" a senha inicial no diálogo (o diálogo é criado depois, então o listener fica no documento).
-document.addEventListener('click', (event) => {
-  const button = event.target.closest('[data-reveal]');
-  if (!button) return;
-  const input = document.getElementById(button.getAttribute('aria-controls'));
-  const show = input.type === 'password';
-  input.type = show ? 'text' : 'password';
-  button.textContent = show ? 'Ocultar' : 'Mostrar';
-  button.setAttribute('aria-pressed', String(show));
-  input.focus();
-});

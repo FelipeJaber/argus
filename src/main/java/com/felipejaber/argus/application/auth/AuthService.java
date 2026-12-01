@@ -136,6 +136,35 @@ public class AuthService {
         sessions.findByUserIdAndRevokedAtIsNull(userId).forEach(session -> session.revoke(reason, now));
     }
 
+    /**
+     * Troca da própria senha. A senha atual é conferida como no login: as falhas contam para o bloqueio, para quem
+     * tiver só o token não descobrir a senha por tentativa. As outras sessões caem e a atual continua.
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public void changePassword(CurrentUser me, String currentPassword, String newPassword) {
+        Instant now = clock.instant();
+        User user = users.findById(me.id()).orElseThrow(() -> BusinessException.notFound("Usuário"));
+        if (user.isLocked(now)) {
+            throw BusinessException.tooManyRequests("ACCOUNT_LOCKED",
+                    "Muitas tentativas sem sucesso. Tente novamente em alguns minutos.");
+        }
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            if (user.registerFailedLogin(now, maxFailedLogins, lockDuration)) {
+                log.warn("User {} locked after {} wrong current passwords", user.getId(), maxFailedLogins);
+            }
+            throw BusinessException.unprocessable("INVALID_CURRENT_PASSWORD", "A senha atual está incorreta.");
+        }
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw BusinessException.unprocessable("SAME_PASSWORD", "A nova senha precisa ser diferente da atual.");
+        }
+
+        user.changePassword(passwordEncoder.encode(newPassword));
+        sessions.findByUserIdAndRevokedAtIsNull(user.getId()).stream()
+                .filter(session -> !session.getId().equals(me.sessionId()))
+                .forEach(session -> session.revoke(RevocationReason.PASSWORD_CHANGED, now));
+        log.info("User {} changed the password (other sessions ended)", user.getId());
+    }
+
     @Transactional(readOnly = true)
     public User me(CurrentUser me) {
         return users.findById(me.id()).orElseThrow(() -> BusinessException.notFound("Usuário"));
