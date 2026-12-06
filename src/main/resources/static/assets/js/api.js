@@ -86,8 +86,20 @@ export const auth = {
     return data ? data.user : null;
   },
 
+  /**
+   * Primeira etapa: e-mail e senha. Devolve {user} (sessão aberta) ou {challenge} quando o MFA pede o código
+   * enviado por e-mail ({challengeId, sentTo, expiresAt, delivery}).
+   */
   async login(email, password) {
     const data = await parse(await send('POST', '/auth/v1/login', { email, password }));
+    if (data.mfaRequired) return { challenge: data };
+    accessToken = data.accessToken;
+    return { user: data.user };
+  },
+
+  /** Segunda etapa (MFA): o código de 6 dígitos. */
+  async verify(challengeId, code) {
+    const data = await parse(await send('POST', '/auth/v1/login/verify', { challengeId, code }));
     accessToken = data.accessToken;
     return data.user;
   },

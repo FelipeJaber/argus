@@ -1,17 +1,19 @@
 import { api } from '../api.js';
 import {
-  $, PASSWORD_RULE, ROLES, esc, fmtDate, head, initials, openDialog, passwordField, showError, statusPill, toast,
+  $, PASSWORD_RULE, ROLES, esc, fmtDate, head, initials, normalize, openDialog, passwordField, showError, statusPill,
+  toast,
 } from '../ui.js';
 
 /**
  * Usuários (só o administrador): disponibiliza novos cadastros e encerra ou reativa os existentes. Encerrar não
- * apaga nada: a pessoa não entra mais, as sessões dela caem na hora e o histórico continua.
+ * apaga nada: a pessoa não entra mais, as sessões dela caem na hora e o histórico continua. Para limpar a base,
+ * quem nunca entrou e não tem histórico pode ser excluído de vez.
  */
 export default {
   title: 'Usuários',
 
   async render(el, { user: me }) {
-    const tabs = [['active', 'Ativos'], ['inactive', 'Encerrados']];
+    const tabs = [['active', 'Ativos'], ['never', 'Nunca entraram'], ['inactive', 'Encerrados']];
     let tab = 'active';
     let users = [];
 
@@ -22,6 +24,9 @@ export default {
         <div class="chips" role="tablist">
           ${tabs.map(([id, text], i) => `<button type="button" class="chip ${i === 0 ? 'active' : ''}" role="tab"
             aria-selected="${i === 0}" data-tab="${id}">${text}<span class="count neutral" data-count="${id}"></span></button>`).join('')}
+        </div>
+        <div class="toolbar">
+          <input type="search" id="q" placeholder="Buscar por nome ou e-mail" aria-label="Buscar usuários">
         </div>
         <div id="list"></div>
       </div>`;
@@ -34,15 +39,24 @@ export default {
       });
     };
 
-    const draw = () => {
-      const active = users.filter((u) => u.active);
-      const inactive = users.filter((u) => !u.active);
-      $('[data-count="active"]', el).textContent = String(active.length);
-      $('[data-count="inactive"]', el).textContent = inactive.length ? String(inactive.length) : '';
-      $('#list', el).innerHTML = tab === 'active'
-        ? usersTable(active, me, 'Nenhum cadastro ativo.')
-        : usersTable(inactive, me, 'Nenhum cadastro encerrado.');
+    const groups = {
+      active: [(u) => u.active, 'Nenhum cadastro ativo encontrado.'],
+      never: [(u) => !u.lastLoginAt, 'Todos os cadastros já entraram no Argus.'],
+      inactive: [(u) => !u.active, 'Nenhum cadastro encerrado encontrado.'],
     };
+    const draw = () => {
+      for (const [id, [test]] of Object.entries(groups)) {
+        const n = users.filter(test).length;
+        $(`[data-count="${id}"]`, el).textContent = n ? String(n) : '';
+      }
+      const query = normalize($('#q', el).value.trim());
+      const [test, emptyText] = groups[tab];
+      const shown = users.filter((u) => test(u) && (!query || normalize(`${u.name} ${u.email}`).includes(query)));
+      $('#list', el).innerHTML = (tab === 'never' ? `<p class="hint">Quem nunca entrou e não tem histórico (agentes,
+          pareceres ou modelos registrados) pode ser excluído de vez. Os demais cadastros são encerrados.</p>` : '')
+        + usersTable(shown, me, emptyText);
+    };
+    $('#q', el).addEventListener('input', draw);
 
     const load = async () => {
       users = await api.get('/users/v1');
@@ -73,7 +87,7 @@ export default {
         const done = await openDialog({
           title: `Encerrar o cadastro de ${esc(target.name)}?`,
           body: `<p><b>${esc(target.name)}</b> (${esc(target.email)}) não vai mais conseguir entrar no Argus, e as sessões
-              abertas são encerradas na hora. Os agentes, os modelos e os tickets continuam no histórico.</p>
+              abertas são encerradas na hora. Os agentes, os pareceres e a trilha de auditoria continuam no histórico.</p>
             <p class="hint">Dá para reativar o cadastro depois, na aba Encerrados.</p>`,
           actions: [{
             label: 'Encerrar cadastro', value: 'deactivate', kind: 'danger',
@@ -82,6 +96,23 @@ export default {
         });
         if (done) {
           toast(`Cadastro de ${target.name} encerrado.`);
+          await load().catch(showError);
+        }
+      }
+      if (action === 'delete') {
+        const done = await openDialog({
+          title: `Excluir o cadastro de ${esc(target.name)}?`,
+          body: `<p><b>${esc(target.name)}</b> (${esc(target.email)}) nunca entrou no Argus. O cadastro é apagado de vez
+              e não dá para desfazer.</p>
+            <p class="hint">A exclusão fica registrada na trilha de auditoria. Se a pessoa ainda for usar o Argus,
+              cadastre de novo depois.</p>`,
+          actions: [{
+            label: 'Excluir cadastro', value: 'delete', kind: 'danger',
+            run: () => api.delete(`/users/v1/${target.id}`),
+          }],
+        });
+        if (done) {
+          toast(`Cadastro de ${target.name} excluído.`);
           await load().catch(showError);
         }
       }
@@ -122,17 +153,18 @@ function usersTable(users, me, emptyText) {
 
 function action(u, me) {
   if (u.id === me.id) return '<span class="muted">Você</span>';
-  return u.active
+  return (u.active
     ? `<button class="textbtn danger" type="button" data-action="deactivate" data-id="${esc(u.id)}">Encerrar cadastro</button>`
-    : `<button class="textbtn" type="button" data-action="activate" data-id="${esc(u.id)}">Reativar</button>`;
+    : `<button class="textbtn" type="button" data-action="activate" data-id="${esc(u.id)}">Reativar</button>`)
+    + (u.lastLoginAt ? '' : `<button class="textbtn danger" type="button" data-action="delete" data-id="${esc(u.id)}">Excluir</button>`);
 }
 
 // --- diálogo ---
 
 const ROLE_OPTIONS = [
-  ['USER', 'Envia agentes e propõe sites e modelos de IA.'],
-  ['REVIEWER', 'Valida ou veta os agentes e os sites e modelos.'],
-  ['ADMIN', 'Disponibiliza e encerra os cadastros de acesso.'],
+  ['USER', 'Usa os agentes liberados e solicita a liberação de novos.'],
+  ['REVIEWER', 'Dá o parecer sobre os agentes e registra os modelos homologados.'],
+  ['ADMIN', 'Gerencia os cadastros, acompanha o painel e é o único que vê a trilha de auditoria.'],
 ];
 
 function userForm() {

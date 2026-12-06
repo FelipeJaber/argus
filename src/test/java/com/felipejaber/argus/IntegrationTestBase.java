@@ -38,7 +38,9 @@ import com.felipejaber.argus.domain.user.Role;
 import com.felipejaber.argus.domain.user.User;
 import com.felipejaber.argus.infra.persistence.AgentRepository;
 import com.felipejaber.argus.infra.persistence.AiModelRepository;
+import com.felipejaber.argus.infra.persistence.AuditEventRepository;
 import com.felipejaber.argus.infra.persistence.AuthSessionRepository;
+import com.felipejaber.argus.infra.persistence.LoginChallengeRepository;
 import com.felipejaber.argus.infra.persistence.ReviewTicketRepository;
 import com.felipejaber.argus.infra.persistence.UserRepository;
 import com.jayway.jsonpath.JsonPath;
@@ -75,13 +77,21 @@ public abstract class IntegrationTestBase {
     private AiModelRepository models;
 
     @Autowired
+    protected AuditEventRepository auditEvents;
+
+    @Autowired
+    private LoginChallengeRepository challenges;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void cleanDatabase() {
+        auditEvents.deleteAll();
         tickets.deleteAll();
         agents.deleteAll();
         models.deleteAll();
+        challenges.deleteAll();
         sessions.deleteAll();
         users.deleteAll();
         clock.reset();
@@ -117,44 +127,52 @@ public abstract class IntegrationTestBase {
         return new Cookie(COOKIE, cookie.getValue());
     }
 
-    // --- curadoria (agentes e sites/modelos) ---
+    // --- curadoria (modelos homologados, agentes e tickets) ---
 
-    protected ResultActions proposeModel(String as, String site, String name) throws Exception {
+    /** Modelo homologado registrado pela governança (revisor): pronto para ser usado nos agentes. */
+    protected String registeredModel(String reviewer, String site, String name) throws Exception {
+        return id(registerModel(reviewer, site, name).andExpect(status().isCreated()));
+    }
+
+    protected ResultActions registerModel(String as, String site, String name) throws Exception {
         return mvc.perform(post("/api/models/v1").header(HttpHeaders.AUTHORIZATION, as)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(modelJson(site, name, "Resumos dos relatórios da área.")));
+                .content("""
+                        {"site": "%s", "name": "%s", "url": "https://exemplo.com",
+                         "description": "Resumos dos relatórios da área.", "reference": "POC-2026-01"}
+                        """.formatted(site, name)));
     }
 
-    protected static String modelJson(String site, String name, String description) {
+    /** Solicitação de liberação de um agente com o arquivo .md obrigatório. */
+    protected ResultActions sendAgent(String as, String name, String department, String modelId) throws Exception {
+        return mvc.perform(post("/api/agents/v1").header(HttpHeaders.AUTHORIZATION, as)
+                .contentType(MediaType.APPLICATION_JSON).content(agentJson(name, department, modelId)));
+    }
+
+    protected static String agentJson(String name, String department, String modelId) {
         return """
-                {"site": "%s", "name": "%s", "url": "https://exemplo.com", "description": "%s"}
-                """.formatted(site, name, description);
-    }
-
-    /** Proposto por {@code owner} e validado por {@code reviewer}: pronto para ser usado nos agentes. */
-    protected String approvedModel(String owner, String reviewer, String site, String name) throws Exception {
-        MvcResult proposed = proposeModel(owner, site, name).andExpect(status().isCreated()).andReturn();
-        Integer ticketId = JsonPath.read(body(proposed), "$.lastTicket.id");
-        answer(reviewer, ticketId, "VALIDATED", null, null, false).andExpect(status().isOk());
-        return JsonPath.read(body(proposed), "$.id");
+                {"name": "%s", "description": "Tira dúvidas de RH.", "department": "%s",
+                 "instructions": "# Prompt\\nResponda sobre RH.", "instructionsFileName": "assistente-rh.md",
+                 "modelId": "%s"}
+                """.formatted(name, department, modelId);
     }
 
     /** Nos testes que não tratam dos motivos, o veto vai com "Outro" (é preciso marcar pelo menos um). */
-    protected ResultActions answer(String as, Integer ticketId, String decision, String explanation,
-            String reservations, boolean allowResubmission) throws Exception {
+    protected ResultActions answer(String as, Integer ticketId, String decision, String opinion, String conditions,
+            boolean allowResubmission) throws Exception {
         List<String> reasons = "VETOED".equals(decision) ? List.of("OTHER") : List.of();
-        return answer(as, ticketId, decision, reasons, explanation, reservations, allowResubmission);
+        return answer(as, ticketId, decision, reasons, opinion, conditions, allowResubmission);
     }
 
     protected ResultActions answer(String as, Integer ticketId, String decision, List<String> reasons,
-            String explanation, String reservations, boolean allowResubmission) throws Exception {
+            String opinion, String conditions, boolean allowResubmission) throws Exception {
         String reasonsJson = reasons.stream().map(IntegrationTestBase::quote).collect(Collectors.joining(", "));
         return mvc.perform(post("/api/tickets/v1/{id}/answer", ticketId).header(HttpHeaders.AUTHORIZATION, as)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"decision": "%s", "reasons": [%s], "explanation": %s, "reservations": %s,
+                        {"decision": "%s", "reasons": [%s], "opinion": %s, "conditions": %s,
                          "allowResubmission": %s}
-                        """.formatted(decision, reasonsJson, quote(explanation), quote(reservations),
+                        """.formatted(decision, reasonsJson, quote(opinion), quote(conditions),
                         allowResubmission)));
     }
 
@@ -173,6 +191,11 @@ public abstract class IntegrationTestBase {
 
         public void advance(Duration duration) {
             now = now.plus(duration);
+        }
+
+        /** Data fixa, para testes que dependem do mês e do ano (painel). */
+        public void set(Instant instant) {
+            now = instant;
         }
 
         void reset() {

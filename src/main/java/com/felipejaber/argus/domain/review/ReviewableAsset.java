@@ -20,8 +20,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * Ativo que passa pela curadoria (agente ou site/modelo): quem enviou, a situação na revisão e se o dono pode
- * editar e reenviar depois de um veto. Cada envio abre um {@link ReviewTicket}.
+ * O que passa pela curadoria: quem solicitou, a situação na revisão e se o dono pode editar e reenviar depois de
+ * um veto. Cada envio abre um {@link ReviewTicket}.
  */
 @Getter
 @MappedSuperclass
@@ -51,13 +51,13 @@ public abstract class ReviewableAsset extends BaseEntity {
         return owner.getId().equals(userId);
     }
 
-    public boolean isValidated() {
-        return status == ReviewStatus.VALIDATED;
+    public boolean isApproved() {
+        return status == ReviewStatus.APPROVED;
     }
 
-    /** Usado pelo {@link ReviewTicket} quando o revisor valida. */
-    public void markValidated() {
-        this.status = ReviewStatus.VALIDATED;
+    /** Usado pelo {@link ReviewTicket} no parecer favorável (com ou sem condicionantes). */
+    public void markApproved() {
+        this.status = ReviewStatus.APPROVED;
         this.resubmissionAllowed = false;
     }
 

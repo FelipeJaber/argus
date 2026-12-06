@@ -1,7 +1,6 @@
 package com.felipejaber.argus.presentation.controller;
 
 import java.util.List;
-import java.util.Locale;
 
 import jakarta.validation.Valid;
 
@@ -17,18 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.felipejaber.argus.application.review.TicketService;
 import com.felipejaber.argus.application.shared.CurrentUser;
-import com.felipejaber.argus.domain.exception.BusinessException;
-import com.felipejaber.argus.domain.exception.BusinessException.Kind;
-import com.felipejaber.argus.domain.review.AssetType;
 import com.felipejaber.argus.presentation.dtos.AnswerRequest;
 import com.felipejaber.argus.presentation.dtos.TicketResponse;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Tickets de revisão. {@code ?status=open} (padrão) ou {@code answered}; {@code ?type=agent} (padrão) ou
- * {@code model}.
- */
+/** Tickets de revisão dos agentes. {@code ?status=open} (padrão) ou {@code answered}. */
 @RestController
 @RequestMapping("/api/tickets/v1")
 @PreAuthorize("hasAnyRole('USER', 'REVIEWER')")
@@ -39,22 +32,15 @@ public class TicketController {
 
     @GetMapping
     public List<TicketResponse> list(@RequestParam(defaultValue = "open") String status,
-            @RequestParam(defaultValue = "agent") String type, @AuthenticationPrincipal CurrentUser me) {
-        return service.list(assetType(type), !"answered".equalsIgnoreCase(status), me);
+            @AuthenticationPrincipal CurrentUser me) {
+        return service.list(!"answered".equalsIgnoreCase(status), me);
     }
 
+    /** Parecer do revisor: favorável, favorável com condicionantes ou vetado. */
     @PostMapping("/{id}/answer")
     @PreAuthorize("hasRole('REVIEWER')")
     public TicketResponse answer(@PathVariable Long id, @Valid @RequestBody AnswerRequest request,
             @AuthenticationPrincipal CurrentUser me) {
         return service.answer(id, request, me);
-    }
-
-    private static AssetType assetType(String type) {
-        return switch (type.toLowerCase(Locale.ROOT)) {
-            case "agent" -> AssetType.AGENT;
-            case "model" -> AssetType.MODEL;
-            default -> throw new BusinessException(Kind.BAD_REQUEST, "INVALID_TYPE", "Use type=agent ou type=model.");
-        };
     }
 }

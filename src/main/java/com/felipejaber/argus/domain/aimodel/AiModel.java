@@ -1,16 +1,20 @@
 package com.felipejaber.argus.domain.aimodel;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
-import com.felipejaber.argus.domain.review.ReviewableAsset;
+import com.felipejaber.argus.domain.shared.BaseEntity;
 import com.felipejaber.argus.domain.user.User;
 
 import lombok.AccessLevel;
@@ -18,21 +22,22 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * Modelo de IA com o site onde ele é usado (ex.: OpenAI · GPT-5 · https://chatgpt.com). Um usuário propõe, a
- * proposta abre um ticket de revisão e, depois de validado, o modelo pode ser usado nos agentes de todos.
+ * Modelo de IA homologado pela empresa (ex.: OpenAI · GPT-5). A contratação ou POC de um modelo novo segue o fluxo
+ * corporativo (arquitetura, segurança e orçamento), fora do Argus; aqui a governança só registra o resultado. Os
+ * agentes só podem usar modelos desta lista.
  */
 @Getter
 @Entity
 @Table(name = "ai_models", uniqueConstraints = @UniqueConstraint(name = "uk_ai_models_site_name",
         columnNames = {"site", "name"}))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class AiModel extends ReviewableAsset {
+public class AiModel extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    /** Site/provedor (ex.: OpenAI, Anthropic, Google). */
+    /** Provedor (ex.: OpenAI, Anthropic, Google). */
     @Column(nullable = false, length = 80)
     private String site;
 
@@ -43,26 +48,29 @@ public class AiModel extends ReviewableAsset {
     @Column(length = 255)
     private String url;
 
-    /** Para que a área quer usar o modelo (o contexto de uso que o revisor avalia). */
+    /** Uso homologado: para que o modelo está liberado e com quais cuidados. */
     @Column(nullable = false, length = 500)
     private String description;
 
-    public AiModel(String site, String name, String url, String description, User owner) {
-        super(owner);
-        apply(site, name, url, description);
-    }
+    /** Processo corporativo que homologou o modelo (ex.: contrato, POC, parecer da arquitetura). */
+    @Column(length = 120)
+    private String reference;
 
-    /** Edição de uma proposta vetada (só se o revisor permitiu): volta para revisão com um novo ticket. */
-    public void resubmit(String site, String name, String url, String description) {
-        reopenForReview("MODEL_NOT_EDITABLE",
-                "Este modelo não pode ser editado: só propostas vetadas com nova revisão permitida.");
-        apply(site, name, url, description);
-    }
+    /** Quem registrou a homologação no Argus. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "registered_by_id", nullable = false, updatable = false)
+    private User registeredBy;
 
-    private void apply(String site, String name, String url, String description) {
+    public AiModel(String site, String name, String url, String description, String reference, User registeredBy) {
         this.site = site.trim();
         this.name = name.trim();
-        this.url = url == null || url.isBlank() ? null : url.trim();
+        this.url = blankToNull(url);
         this.description = description.trim();
+        this.reference = blankToNull(reference);
+        this.registeredBy = Objects.requireNonNull(registeredBy);
+    }
+
+    private static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text.trim();
     }
 }

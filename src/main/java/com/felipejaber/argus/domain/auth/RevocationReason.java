@@ -4,6 +4,8 @@ package com.felipejaber.argus.domain.auth;
 public enum RevocationReason {
     LOGOUT,
     LOGOUT_ALL,
+    /** A própria pessoa encerrou a sessão na tela de configurações (ex.: um computador esquecido logado). */
+    ENDED_BY_USER,
     PASSWORD_CHANGED,
     ROLE_CHANGED,
     USER_DEACTIVATED,

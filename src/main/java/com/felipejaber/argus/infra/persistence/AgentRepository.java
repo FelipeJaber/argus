@@ -18,16 +18,22 @@ public interface AgentRepository extends JpaRepository<Agent, UUID> {
 
     /** Revisor: todos os agentes. */
     @EntityGraph(attributePaths = {"model", "owner"})
-    List<Agent> findAllByOrderByUpdatedAtDesc();
+    @Query("select a from Agent a")
+    List<Agent> findAllWithDetails();
 
     /** Usuário: os próprios (qualquer status) e os liberados de todo mundo. */
     @EntityGraph(attributePaths = {"model", "owner"})
     @Query("""
             select a from Agent a
-            where a.owner.id = :userId or a.status = com.felipejaber.argus.domain.review.ReviewStatus.VALIDATED
-            order by a.updatedAt desc
+            where a.owner.id = :userId or a.status = com.felipejaber.argus.domain.review.ReviewStatus.APPROVED
             """)
     List<Agent> findVisibleTo(@Param("userId") UUID userId);
 
     boolean existsByModelId(UUID modelId);
+
+    boolean existsByOwnerId(UUID ownerId);
+
+    /** Quantos agentes usam cada modelo: [id do modelo, quantidade]. */
+    @Query("select a.model.id, count(a) from Agent a group by a.model.id")
+    List<Object[]> countByModel();
 }

@@ -7,12 +7,19 @@ import agents from './views/agents.js';
 import models from './views/models.js';
 import users from './views/users.js';
 import settings from './views/settings.js';
+import dashboard from './views/dashboard.js';
+import audit from './views/audit.js';
 
-// Telas de cada perfil (a primeira é a inicial). O administrador só gerencia os cadastros; a API também recusa
-// as telas da curadoria para ele. Configurações (trocar a própria senha) vale para todos.
+// Telas de cada perfil (a primeira é a inicial). O administrador gerencia os cadastros e acompanha a governança
+// (painel e auditoria), sem atuar na curadoria; a API também recusa as telas da curadoria para ele. A trilha de
+// auditoria (com os logins e os IPs) é só dele; o revisor acompanha o painel.
+// Configurações (a própria senha e as sessões abertas) vale para todos.
 const ACCOUNT = { '#/configuracoes': settings };
-const CURATION = { '#/agentes': agents, '#/modelos': models, ...ACCOUNT };
-const ROUTES_BY_ROLE = { USER: CURATION, REVIEWER: CURATION, ADMIN: { '#/usuarios': users, ...ACCOUNT } };
+const ROUTES_BY_ROLE = {
+  USER: { '#/agentes': agents, '#/modelos': models, ...ACCOUNT },
+  REVIEWER: { '#/agentes': agents, '#/modelos': models, '#/painel': dashboard, ...ACCOUNT },
+  ADMIN: { '#/usuarios': users, '#/painel': dashboard, '#/auditoria': audit, ...ACCOUNT },
+};
 const routes = () => ROUTES_BY_ROLE[user?.role] || {};
 const home = () => Object.keys(routes())[0];
 let user = null;
@@ -60,9 +67,13 @@ function renderShell() {
         ${user.role === 'ADMIN' ? `
         <div class="navlabel">ADMINISTRAÇÃO</div>
         ${nav('#/usuarios', '◎', 'Usuários')}` : `
-        <div class="navlabel">GOVERNANÇA DE IA</div>
+        <div class="navlabel">${user.role === 'REVIEWER' ? 'CURADORIA' : 'GOVERNANÇA DE IA'}</div>
         ${nav('#/agentes', '▦', 'Agentes')}
-        ${nav('#/modelos', '◇', 'Sites e modelos')}`}
+        ${nav('#/modelos', '◇', 'Modelos homologados')}`}
+        ${user.role === 'USER' ? '' : `
+        <div class="navlabel">ACOMPANHAMENTO</div>
+        ${nav('#/painel', '◔', 'Painel e SLA')}
+        ${user.role === 'ADMIN' ? nav('#/auditoria', '☰', 'Trilha de auditoria') : ''}`}
         <div class="navlabel">CONTA</div>
         ${nav('#/configuracoes', '⚙', 'Configurações')}
       </nav>

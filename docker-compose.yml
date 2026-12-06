@@ -1,6 +1,7 @@
-# Argus completo: aplicação (API + telas) e PostgreSQL.
+# Argus completo: aplicação (API + telas), PostgreSQL e Mailpit (caixa de e-mails de teste).
 #
 #   docker compose up --build      →  http://localhost:8080
+#                                     códigos de acesso (MFA): http://localhost:8025
 #
 # Os valores padrão abaixo servem para rodar na sua máquina, com os dados de demonstração.
 # Para mudar algum, crie um arquivo .env ao lado deste (veja .env.example).
@@ -14,7 +15,9 @@ services:
       POSTGRES_USER: ${DB_USERNAME:-argus}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-argus}
     volumes:
-      - argus-db:/var/lib/postgresql
+      # O sufixo muda quando o esquema do banco muda de um jeito que o "ddl-auto=update" não consegue migrar
+      # (v2: 7º período). Assim, quem rodou uma versão anterior começa com um banco novo, sem "down -v".
+      - argus-db-v2:/var/lib/postgresql
     healthcheck:
       # Por TCP: durante a inicialização o servidor temporário do Postgres só aceita conexões pelo socket local.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -23,11 +26,21 @@ services:
       retries: 30
     restart: unless-stopped
 
+  # Servidor SMTP de teste: recebe os e-mails com os códigos de acesso (MFA) e mostra numa página web.
+  # Nada sai para a internet. Em produção, aponte MAIL_HOST para o servidor de e-mail da empresa.
+  mailpit:
+    image: axllent/mailpit:v1.34
+    ports:
+      - "${MAIL_UI_PORT:-8025}:8025"
+    restart: unless-stopped
+
   app:
     build: .
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
       ACTIVE_PROFILE: prod
       DB_URL: jdbc:postgresql://db:5432/argus
@@ -39,6 +52,11 @@ services:
       # Usuários, modelos e agentes de demonstração (criados só com o banco vazio).
       SEED_ENABLED: ${SEED_ENABLED:-true}
       SEED_PASSWORD: ${SEED_PASSWORD:-Argus@2026}
+      # Códigos do MFA por e-mail, entregues no Mailpit (http://localhost:8025).
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MFA_ENABLED: ${MFA_ENABLED:-true}
+      SLA_DAYS: ${SLA_DAYS:-5}
     ports:
       - "${APP_PORT:-8080}:8080"
     healthcheck:
@@ -51,4 +69,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  argus-db:
+  argus-db-v2:

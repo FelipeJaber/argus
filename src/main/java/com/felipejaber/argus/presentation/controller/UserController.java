@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,7 +24,7 @@ import com.felipejaber.argus.presentation.dtos.UserResponse;
 
 import lombok.RequiredArgsConstructor;
 
-/** Cadastros de acesso, só para o administrador: listar, criar, encerrar e reativar. */
+/** Cadastros de acesso, só para o administrador: listar, criar, encerrar, reativar e excluir quem nunca entrou. */
 @RestController
 @RequestMapping("/api/users/v1")
 @PreAuthorize("hasRole('ADMIN')")
@@ -51,5 +52,12 @@ public class UserController {
     @PostMapping("/{id}/activate")
     public UserResponse activate(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser me) {
         return service.activate(id, me);
+    }
+
+    /** Saneamento: exclui de vez um cadastro que nunca entrou e não tem histórico (os outros são encerrados). */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser me) {
+        service.delete(id, me);
     }
 }

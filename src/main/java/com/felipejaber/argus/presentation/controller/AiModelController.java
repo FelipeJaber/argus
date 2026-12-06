@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -25,7 +24,10 @@ import com.felipejaber.argus.presentation.dtos.AiModelResponse;
 
 import lombok.RequiredArgsConstructor;
 
-/** Sites/modelos de IA: o usuário propõe (abre um ticket) e reenvia se permitido; o revisor remove. */
+/**
+ * Modelos homologados. Todos consultam; só a governança (revisor) registra o resultado do fluxo corporativo de
+ * homologação e retira modelos da lista. Usuários não pedem modelos novos pelo Argus.
+ */
 @RestController
 @RequestMapping("/api/models/v1")
 @PreAuthorize("hasAnyRole('USER', 'REVIEWER')")
@@ -35,28 +37,22 @@ public class AiModelController {
     private final AiModelService service;
 
     @GetMapping
-    public List<AiModelResponse> list(@AuthenticationPrincipal CurrentUser me) {
-        return service.list(me);
+    public List<AiModelResponse> list() {
+        return service.list();
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('USER')")
+    @PreAuthorize("hasRole('REVIEWER')")
     @ResponseStatus(HttpStatus.CREATED)
-    public AiModelResponse create(@Valid @RequestBody AiModelRequest request, @AuthenticationPrincipal CurrentUser me) {
-        return service.create(request, me);
-    }
-
-    @PutMapping("/{id}")
-    @PreAuthorize("hasRole('USER')")
-    public AiModelResponse resubmit(@PathVariable UUID id, @Valid @RequestBody AiModelRequest request,
+    public AiModelResponse register(@Valid @RequestBody AiModelRequest request,
             @AuthenticationPrincipal CurrentUser me) {
-        return service.resubmit(id, request, me);
+        return service.register(request, me);
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('REVIEWER')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable UUID id) {
-        service.delete(id);
+    public void delete(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser me) {
+        service.delete(id, me);
     }
 }

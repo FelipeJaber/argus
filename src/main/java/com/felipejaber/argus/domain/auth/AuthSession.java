@@ -97,6 +97,11 @@ public class AuthSession {
         return revokedAt == null && now.isBefore(expiresAt);
     }
 
+    /** Última atividade: a última renovação do token (a cada poucos minutos de uso) ou, sem renovação, o login. */
+    public Instant getLastActiveAt() {
+        return rotatedAt != null ? rotatedAt : createdAt;
+    }
+
     public boolean matchesCurrent(String tokenHash) {
         return Hashing.equalsConstantTime(refreshTokenHash, tokenHash);
     }

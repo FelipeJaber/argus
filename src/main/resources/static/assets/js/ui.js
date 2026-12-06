@@ -13,12 +13,13 @@ export const ROLES = { USER: 'Usuário', REVIEWER: 'Revisor', ADMIN: 'Administra
 const PILLS = {
   // status do agente
   IN_REVIEW: ['Em revisão', 'amber'],
-  VALIDATED: ['✓ Liberado', 'green'],
+  APPROVED: ['✓ Liberado', 'green'],
   VETOED: ['Vetado', 'red'],
-  // decisão do ticket
-  TICKET_VALIDATED: ['✓ Validado', 'green'],
-  TICKET_VETOED: ['Vetado', 'red'],
-  TICKET_OPEN: ['Aberto', 'amber'],
+  // decisão do ticket (parecer do revisor)
+  TICKET_APPROVED: ['✓ Favorável', 'green'],
+  TICKET_APPROVED_WITH_CONDITIONS: ['✓ Favorável com condicionantes', 'green'],
+  TICKET_VETOED: ['✕ Vetado', 'red'],
+  TICKET_OPEN: ['Aguardando revisão', 'amber'],
   // cadastro do usuário
   USER_ACTIVE: ['Ativo', 'green'],
   USER_INACTIVE: ['Encerrado', 'red'],
@@ -31,6 +32,62 @@ export const statusPill = (status) => {
 };
 
 export const decisionPill = (decision) => statusPill(decision ? `TICKET_${decision}` : 'TICKET_OPEN');
+
+/** Rótulos das decisões, na nomenclatura da governança. */
+export const DECISIONS = {
+  APPROVED: 'Favorável',
+  APPROVED_WITH_CONDITIONS: 'Favorável com condicionantes',
+  VETOED: 'Vetado',
+};
+
+/** Departamentos (enum Department da API), na ordem em que aparecem nos filtros. */
+export const DEPARTMENTS = {
+  GENERAL: 'Uso geral',
+  HR: 'Recursos Humanos',
+  TECHNOLOGY: 'Tecnologia',
+  FINANCE: 'Financeiro',
+  LEGAL: 'Jurídico',
+  SALES: 'Comercial',
+  MARKETING: 'Marketing e Comunicação',
+  CUSTOMER_SERVICE: 'Atendimento',
+  OPERATIONS: 'Operações',
+};
+export const departmentTag = (code) => `<span class="pill neutral">${esc(DEPARTMENTS[code] || code)}</span>`;
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Prazo de resposta (SLA) de um ticket. Aberto: quanto falta ou há quanto está atrasado. Respondido: se foi no
+ * prazo. A cor vem sempre com o texto.
+ */
+export function slaPill(t) {
+  if (!t) return '';
+  if (t.decision) {
+    return t.slaBreached ? '<span class="pill red">Fora do SLA</span>' : '<span class="pill green">No prazo</span>';
+  }
+  const left = new Date(t.dueAt) - Date.now();
+  // Menos de um dia: em horas ("Atrasado há 7 horas" em vez de arredondar para "1 dia").
+  const span = (ms) => (Math.abs(ms) < DAY
+    ? plural(Math.max(1, Math.floor(Math.abs(ms) / HOUR)), 'hora', 'horas')
+    : plural(Math.floor(Math.abs(ms) / DAY), 'dia', 'dias'));
+  if (left < 0) return `<span class="pill red">Atrasado há ${span(left)}</span>`;
+  return `<span class="pill ${left < 2 * DAY ? 'amber' : 'neutral'}">Vence em ${span(left)}</span>`;
+}
+
+/** Normaliza para busca: minúsculas e sem acentos ("Leitura de Documento" acha "leitura de documento"). */
+export const normalize = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Oferece um texto para download (ex.: o arquivo .md de um agente). */
+export function downloadText(fileName, text, type = 'text/markdown') {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: fileName });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 /**
  * Motivos de veto, na ordem das características de IA confiável do NIST AI RMF 1.0 (o enum ReviewReason da API):
@@ -58,8 +115,20 @@ export const reasonTags = (reasons) => (reasons?.length
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 export const fmtDate = (iso) => (iso ? dateFormat.format(new Date(iso)) : '—');
+/** O acesso pela própria máquina chega como 127.0.0.1 ou ::1 (às vezes por extenso, 0:0:0:0:0:0:0:1). */
+export const fmtIp = (address) => {
+  if (!address) return '—';
+  return /^(127\.0\.0\.1|::1|0:0:0:0:0:0:0:1)$/.test(address) ? 'localhost' : address;
+};
 export const firstName = (name) => String(name || '').trim().split(/\s+/)[0];
 export const initials = (name) => String(name || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+
+/** Lista longa: mostra {@code shown} itens e um botão para ver mais (o restante continua na busca). */
+export function moreButton(total, shown) {
+  if (total <= shown) return '';
+  return `<div class="more"><button class="btn light sm" type="button" data-action="more">Mostrar mais
+    (${total - shown} restantes)</button></div>`;
+}
 
 export function head(kicker, title, description, action = '') {
   return `<div class="pagehead"><div><div class="eyebrow muted">${kicker}</div><h1>${title}</h1><p>${description}</p></div>${action}</div>`;

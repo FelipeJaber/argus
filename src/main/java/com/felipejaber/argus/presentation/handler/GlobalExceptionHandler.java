@@ -42,6 +42,7 @@ public class GlobalExceptionHandler {
             case CONFLICT -> 409;
             case UNPROCESSABLE -> 422;
             case TOO_MANY_REQUESTS -> 429;
+            case SERVICE_UNAVAILABLE -> 503;
         };
         return respond(problem(status, e.getCode(), e.getMessage()));
     }

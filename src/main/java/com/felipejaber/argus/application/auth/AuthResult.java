@@ -6,7 +6,8 @@ import com.felipejaber.argus.domain.user.User;
  * Resultado de login/refresh. {@code refreshToken} é nulo quando não houve rotação (o navegador já tem o cookie
  * mais novo, renovado por outra aba).
  */
-public record AuthResult(String accessToken, long expiresInSeconds, String refreshToken, User user) {
+public record AuthResult(String accessToken, long expiresInSeconds, String refreshToken, User user)
+        implements LoginOutcome {
 
     @Override
     public String toString() {

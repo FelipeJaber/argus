@@ -1,9 +1,12 @@
 import { api } from '../api.js';
-import { $, PASSWORD_RULE, ROLES, esc, fmtDate, head, initials, passwordField, toast } from '../ui.js';
+import {
+  $, PASSWORD_RULE, ROLES, esc, fmtDate, fmtIp, head, initials, openDialog, passwordField, showError, toast,
+} from '../ui.js';
 
 /**
- * Configurações da conta (todos os perfis): os dados de acesso e a troca da própria senha. Ao trocar, as sessões
- * em outros dispositivos caem e esta continua.
+ * Configurações da conta (todos os perfis): os dados de acesso, a troca da própria senha e as sessões abertas. Ao
+ * trocar a senha, as sessões em outros dispositivos caem e esta continua. Qualquer outra sessão pode ser encerrada
+ * aqui (ex.: um computador esquecido logado); ela sai do Argus na hora.
  */
 export default {
   title: 'Configurações',
@@ -11,7 +14,7 @@ export default {
   async render(el) {
     const me = await api.get('/auth/v1/me');
 
-    el.innerHTML = head('CONTA', 'Configurações', 'Seus dados de acesso e a sua senha.') + `
+    el.innerHTML = head('CONTA', 'Configurações', 'Seus dados de acesso, a sua senha e onde a sua conta está aberta.') + `
       <div class="settings">
         <section class="panel">
           <h2>Seus dados</h2>
@@ -35,7 +38,49 @@ export default {
           <div class="formactions"><button class="btn" type="submit">Salvar nova senha</button></div>
           <p class="hint">Ao trocar a senha, as sessões abertas em outros dispositivos são encerradas. Esta continua aberta.</p>
         </form>
+
+        <section class="panel sessions">
+          <h2>Sessões abertas</h2>
+          <p class="hint">Onde a sua conta está aberta agora. Se não reconhecer um dispositivo, encerre a sessão e
+            troque a senha.</p>
+          <div id="sessions"><div class="loading">Carregando…</div></div>
+        </section>
       </div>`;
+
+    const sessionsBox = $('#sessions', el);
+    let sessions = [];
+    const loadSessions = async () => {
+      sessions = await api.get('/auth/v1/sessions');
+      sessionsBox.innerHTML = sessionsTable(sessions);
+    };
+
+    sessionsBox.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-action="end"]');
+      if (!button) return;
+      const target = sessions.find((s) => s.id === button.dataset.id);
+      if (!target) return;
+      const name = device(target.userAgent);
+      const done = await openDialog({
+        title: 'Encerrar esta sessão?',
+        body: `<p>A sessão do <b>${esc(name)}</b> (IP ${esc(fmtIp(target.ipAddress))}, aberta em
+            ${esc(fmtDate(target.startedAt))}) sai do Argus na hora. Para voltar, será preciso entrar de novo com a
+            senha e o código de acesso.</p>
+          <p class="hint">Se você não reconhece este acesso, troque também a sua senha.</p>`,
+        actions: [{
+          label: 'Encerrar sessão', value: 'end', kind: 'danger',
+          run: () => api.delete(`/auth/v1/sessions/${target.id}`),
+        }],
+      });
+      if (done) {
+        toast(`Sessão do ${name} encerrada.`);
+        await loadSessions().catch(showError);
+      }
+    });
+
+    loadSessions().catch((error) => {
+      sessionsBox.innerHTML = '<p class="muted">Não foi possível carregar as sessões.</p>';
+      showError(error);
+    });
 
     const form = $('#password-form', el);
     const errorBox = $('.form-error', form);
@@ -65,6 +110,7 @@ export default {
           reveal.setAttribute('aria-pressed', 'false');
         });
         toast('Senha alterada. As sessões em outros dispositivos foram encerradas.');
+        await loadSessions().catch(showError);
       } catch (error) {
         if (error?.code === 'SESSION_EXPIRED') return;
         errorBox.textContent = error?.message || 'Não foi possível trocar a senha.';
@@ -75,3 +121,31 @@ export default {
     });
   },
 };
+
+function sessionsTable(list) {
+  return `<div class="tablewrap"><table>
+    <thead><tr><th>Dispositivo</th><th>IP</th><th>Aberta em</th><th>Última atividade</th><th></th></tr></thead>
+    <tbody>${list.map((s) => `<tr>
+      <td><span class="device"><span class="device-icon" aria-hidden="true">${mobile(s.userAgent) ? '▯' : '▭'}</span>
+        <span><b>${esc(device(s.userAgent))}</b>${s.current ? ' <span class="pill green">Esta sessão</span>' : ''}
+        <br><span class="hint">${mobile(s.userAgent) ? 'Celular' : 'Computador'}</span></span></span></td>
+      <td class="muted">${esc(fmtIp(s.ipAddress))}</td>
+      <td>${esc(fmtDate(s.startedAt))}</td>
+      <td>${s.current ? 'Agora' : esc(fmtDate(s.lastActiveAt))}</td>
+      <td class="actions">${s.current
+        ? '<span class="hint">Para sair daqui, use “Sair do ambiente”.</span>'
+        : `<button class="textbtn danger" type="button" data-action="end" data-id="${esc(s.id)}">Encerrar</button>`}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+const mobile = (ua) => /Mobile|iPhone|iPad|Android/.test(ua || '');
+
+/** "Chrome no Windows", a partir do User-Agent que o navegador enviou no login. */
+function device(ua) {
+  if (!ua) return 'Navegador desconhecido';
+  const browser = [[/Edg\//, 'Edge'], [/OPR\//, 'Opera'], [/Firefox\//, 'Firefox'], [/Chrome\//, 'Chrome'],
+    [/Safari\//, 'Safari'], [/curl\//i, 'curl']].find(([re]) => re.test(ua))?.[1] || 'Navegador';
+  const system = [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'],
+    [/Mac OS X|Macintosh/, 'macOS'], [/CrOS/, 'ChromeOS'], [/Linux/, 'Linux']].find(([re]) => re.test(ua))?.[1];
+  return system ? `${browser} no ${system}` : browser;
+}

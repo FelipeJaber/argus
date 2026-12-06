@@ -1,6 +1,8 @@
 package com.felipejaber.argus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -62,6 +64,39 @@ public class UserAdministrationIntegrationTest extends IntegrationTestBase {
         mvc.perform(get("/api/auth/v1/me").header(HttpHeaders.AUTHORIZATION, adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("ADMIN"));
+        // Acompanha a governança pelo painel e pela trilha de auditoria, sem atuar na curadoria.
+        for (String path : List.of("/api/dashboard/v1", "/api/audit/v1")) {
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, adminToken)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void shouldDeleteOnlyAccountsThatNeverLoggedIn() throws Exception {
+        User never = createUser("Nunca", Role.USER);
+        User used = createUser("Usou", Role.USER);
+        login(used.getEmail(), PASSWORD).andExpect(status().isOk());
+
+        mvc.perform(delete("/api/users/v1/{id}", used.getId()).header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("USER_HAS_HISTORY"));
+        mvc.perform(delete("/api/users/v1/{id}", admin.getId()).header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("CANNOT_DELETE_SELF"));
+        mvc.perform(delete("/api/users/v1/{id}", never.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerFor(createUser("Karla", Role.REVIEWER))))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(delete("/api/users/v1/{id}", never.getId()).header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isNoContent());
+        assertFalse(users.existsById(never.getId()));
+        mvc.perform(get("/api/users/v1").header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(jsonPath("$[?(@.name == 'Nunca')]").isEmpty())
+                .andExpect(jsonPath("$[?(@.name == 'Usou')].lastLoginAt").isNotEmpty());
+
+        // A exclusão fica na trilha de auditoria, mesmo sem o cadastro existir mais.
+        mvc.perform(get("/api/audit/v1?category=USERS").header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(jsonPath("$.items[0].action").value("USER_DELETED"))
+                .andExpect(jsonPath("$.items[0].target").value("Usuário Nunca (nunca@teste.local)"));
     }
 
     @Test

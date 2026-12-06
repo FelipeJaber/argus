@@ -21,10 +21,14 @@ import com.felipejaber.argus.application.agent.AgentService;
 import com.felipejaber.argus.application.shared.CurrentUser;
 import com.felipejaber.argus.presentation.dtos.AgentRequest;
 import com.felipejaber.argus.presentation.dtos.AgentResponse;
+import com.felipejaber.argus.presentation.dtos.AgentResponse.TicketSummary;
 
 import lombok.RequiredArgsConstructor;
 
-/** Agentes: o usuário envia (abre um ticket) e, se permitido após um veto, edita e reenvia. */
+/**
+ * Agentes: o usuário solicita a liberação (abre um ticket) e, se permitido após um veto, edita e reenvia. Cada
+ * agente tem o histórico das solicitações e respostas.
+ */
 @RestController
 @RequestMapping("/api/agents/v1")
 @PreAuthorize("hasAnyRole('USER', 'REVIEWER')")
@@ -42,6 +46,12 @@ public class AgentController {
     @GetMapping("/{id}")
     public AgentResponse get(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser me) {
         return service.get(id, me);
+    }
+
+    /** Trilha do agente: as solicitações, quem respondeu, a decisão e as datas (da primeira à última). */
+    @GetMapping("/{id}/history")
+    public List<TicketSummary> history(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser me) {
+        return service.history(id, me);
     }
 
     @PostMapping

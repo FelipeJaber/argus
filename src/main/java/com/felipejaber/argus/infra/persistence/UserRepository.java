@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import com.felipejaber.argus.domain.user.Role;
 import com.felipejaber.argus.domain.user.User;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
@@ -15,4 +16,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByEmail(String email);
 
     List<User> findAllByOrderByNameAsc();
+
+    List<User> findByRoleOrderByNameAsc(Role role);
 }
