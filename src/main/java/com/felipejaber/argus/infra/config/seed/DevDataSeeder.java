@@ -16,9 +16,8 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -56,11 +55,15 @@ import lombok.extern.slf4j.Slf4j;
  *   <li><b>Histórico</b>: cerca de 200 solicitações nos últimos 12 meses, geradas com semente fixa (sempre iguais),
  *       com reenvios, revisores diferentes e respostas fora do prazo, para o painel, o SLA e a trilha de auditoria.</li>
  * </ol>
+ *
+ * Roda antes de o servidor web aceitar conexões ({@link SmartInitializingSingleton}, e não {@code ApplicationRunner}):
+ * quando a porta 8080 responde (e o healthcheck do docker compose fica verde), os dados já estão no banco, e o
+ * primeiro login funciona.
  */
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "argus.seed.enabled", havingValue = "true")
-public class DevDataSeeder implements ApplicationRunner {
+public class DevDataSeeder implements SmartInitializingSingleton {
 
     private static final int HISTORY_TARGET = 200;
 
@@ -105,7 +108,7 @@ public class DevDataSeeder implements ApplicationRunner {
 
     @Override
     @Transactional
-    public void run(ApplicationArguments args) {
+    public void afterSingletonsInstantiated() {
         if (users.count() > 0) {
             return;
         }

@@ -105,7 +105,7 @@ open_ticket() {
 
 echo "Argus em $BASE"
 
-# O servidor responde um instante antes de os dados de demonstração existirem: espera o login funcionar (a cada 2 s,
+# Os dados de demonstração são criados antes de a porta abrir; mesmo assim, espera o login funcionar (a cada 2 s,
 # para não passar do limite de tentativas por minuto).
 ready_json=$(jq -nc --arg p "$PASSWORD" '{email: "karen@empresa.exemplo", password: $p}')
 for attempt in $(seq 1 60); do

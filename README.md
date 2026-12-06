@@ -184,7 +184,6 @@ Também há outros solicitantes do histórico: ana, carlos, daniela, eduardo, fe
 - **A porta 8080 já está em uso.**
   - Com Docker: defina `APP_PORT=8081` no `.env`.
   - Sem Docker: rode `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.port=8081"`.
-- **O login falha logo depois de subir.** Os dados de demonstração são criados um instante depois de o servidor começar a responder. Espere alguns segundos e tente de novo.
 - **Troquei `DB_PASSWORD` e a aplicação não conecta.** A senha do PostgreSQL só é definida quando o volume é criado. Rode `docker compose down -v` para recriar o banco.
 - **Erro de versão do Java ao compilar.** O projeto precisa do JDK 21 ou mais novo. No IntelliJ, confira o SDK em *Project Structure*.
 
