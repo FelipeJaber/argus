@@ -79,6 +79,11 @@ export default {
             <option value="">Todos os departamentos</option>
             ${Object.entries(DEPARTMENTS).map(([code, label]) => `<option value="${code}">${esc(label)}</option>`).join('')}
           </select>
+          <select id="decision" aria-label="Filtrar por parecer" ${tab === 'released' ? '' : 'hidden'}>
+            <option value="">Todos os pareceres</option>
+            <option value="APPROVED">Favorável</option>
+            <option value="APPROVED_WITH_CONDITIONS">Favorável com condicionantes</option>
+          </select>
         </div>
         <div id="list"></div>
       </div>`;
@@ -93,6 +98,13 @@ export default {
       if (!query) return true;
       return normalize([agent.name, agent.description, agent.owner.name, agent.model.name, agent.model.site,
         DEPARTMENTS[agent.department]].join(' ')).includes(query);
+    };
+
+    // Liberados: parecer favorável, com ou sem condicionantes (o mesmo critério do selo de cada card).
+    const matchesDecision = (agent) => {
+      const decision = $('#decision', el).value;
+      if (!decision) return true;
+      return (decision === 'APPROVED_WITH_CONDITIONS') === Boolean(agent.lastTicket?.conditions);
     };
 
     const load = async () => {
@@ -113,7 +125,9 @@ export default {
       if (tab === 'open') list.innerHTML = openTicketsTable(tickets.filter((t) => matches(t.agent)), shown);
       if (tab === 'answered') list.innerHTML = answeredTicketsTable(tickets.filter((t) => matches(t.agent)), shown);
       if (tab === 'mine') list.innerHTML = myAgentsTable(agents.filter((a) => a.owner.id === user.id && matches(a)), shown);
-      if (tab === 'released') list.innerHTML = catalog(agents.filter((a) => a.status === 'APPROVED' && matches(a)), shown);
+      if (tab === 'released') {
+        list.innerHTML = catalog(agents.filter((a) => a.status === 'APPROVED' && matchesDecision(a) && matches(a)), shown);
+      }
     };
 
     const counts = async () => {
@@ -135,10 +149,12 @@ export default {
         c.classList.toggle('active', c.dataset.tab === id);
         c.setAttribute('aria-selected', String(c.dataset.tab === id));
       });
+      $('#decision', el).hidden = id !== 'released';
     };
 
     $('#q', el).addEventListener('input', () => { shown = PAGE; draw(); });
     $('#dept', el).addEventListener('change', () => { shown = PAGE; draw(); });
+    $('#decision', el).addEventListener('change', () => { shown = PAGE; draw(); });
 
     el.addEventListener('click', async (event) => {
       const chip = event.target.closest('[data-tab]');
